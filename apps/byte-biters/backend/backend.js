@@ -28,7 +28,11 @@ export const backend = {
         cpu.step();
         return this.getState();
     },
-
+    /** 
+     * Sets the input for the CPU and returns the updated state.
+     * @param {string} value The input value
+     * @return {object} The updated state
+     */
     setInput(value) {
         cpu.setInput(value);
         return this.getState();
