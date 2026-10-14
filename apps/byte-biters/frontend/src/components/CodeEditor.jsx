@@ -24,7 +24,7 @@ export default function CodeEditor({ code, setCode }) {
           [/\.(word|byte|ascii|asciz|blkw|end)\b/i, "keyword.directive"],
 
           // Instructions
-          [/\b(MOV|MOVB|ADD|SUB|CMP|CMPB|CLR|INC|DEC|TST|BR|BNE|BEQ|BPL|BMI|BCC|BCS|BIC|JSR|RTS|JMP|HALT)\b/i, "keyword"],
+          [/\b(MOV|MOVB|ADD|SUB|CMP|CMPB|CLR|INC|DEC|TST|BR|BNE|BEQ|BPL|BMI|BCC|BCS|BIC|JSR|RTS|JMP|HALT|INPUT|OUTPUT)\b/i, "keyword"],
 
           // Registers
           [/\b(R[0-7]|sp|pc)\b/i, "variable.predefined"],
