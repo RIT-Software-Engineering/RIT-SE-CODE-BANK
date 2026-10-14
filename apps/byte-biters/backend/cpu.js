@@ -9,6 +9,10 @@ export class CPU {
         this.decoder = new Decode();
         this.halted = false;
         this.isAssembled = false;
+        this.inputValue = null;
+        this.inputReady = false;
+        this.waitingForInput = false;
+        this.outputValues = [];
 
         //flag setup
         this.N = 0;
@@ -53,6 +57,28 @@ export class CPU {
 
     getHaltedState() {
         return this.halted;
+    }
+
+    getInput() {
+        return this.inputValue;
+    }
+
+    setInput(value) {
+        const numericValue = Number(value);
+        if (!Number.isInteger(numericValue)) {
+            throw new Error("Input must be an integer");
+        }
+        this.inputValue = numericValue & 0xFFFF;
+        this.inputReady = true;
+        this.waitingForInput = false;
+    }
+
+    getWaitingForInput() {
+        return this.waitingForInput;
+    }
+
+    getOutput() {
+        return [...this.outputValues];
     }
 
     /**
@@ -135,16 +161,27 @@ export class CPU {
      * Clears current state at the end.
      */
     step() {
-        if(!this.halted){
+        if(!this.halted && !this.waitingForInput){
 
             this.currentState = {
                 registers: this.getRegisters(),
                 flags: this.getFlags(),
-                memoryChange: []
+                memoryChange: [],
+                outputLength: this.outputValues.length,
+                inputReady: this.inputReady,
+                waitingForInput: this.waitingForInput
             };
 
+            const pc = this.registers[REG.PC];
             const instr = this.fetch();
             const oper = this.decoder.decode(instr);
+
+            if (oper.type === 'INPUT' && !this.inputReady) {
+                this.registers[REG.PC] = pc;
+                this.waitingForInput = true;
+                this.currentState = null;
+                return;
+            }
 
             if(oper.src) {
                 oper.src = this.resolveSource(oper.src.mode, oper.src.REG);
@@ -188,6 +225,10 @@ export class CPU {
             this.memory.writeWord(change.addr, change.oldValue); 
         }
 
+        this.outputValues.length = lastState.outputLength;
+        this.inputReady = lastState.inputReady;
+        this.waitingForInput = lastState.waitingForInput;
+
         //Allows going forward after backstepping from the end
         this.halted = false;
     }
@@ -216,6 +257,10 @@ export class CPU {
 
         //reset halted
         this.halted = false;
+        this.inputValue = null;
+        this.inputReady = false;
+        this.waitingForInput = false;
+        this.outputValues = [];
 
         //ensures back step cannot be used after a reset
         this.pastState = [];
@@ -428,6 +473,12 @@ export class CPU {
                 break;
             case 'TST':
                 this.tst(oper.dst);
+                break;
+            case 'INPUT':
+                this.input(oper.dst);
+                break;
+            case 'OUTPUT':
+                this.output(oper.dst);
                 break;
             case 'JMP':
                 this.jmp(oper.dst);
@@ -752,5 +803,21 @@ export class CPU {
             this.br(oper);
         }
         //NZVC all remain unaffected
+    }
+
+    /**
+     * Executes the INPUT instruction. Reads a value from the input device and writes it to the destination operand.
+     * @param {object} dst The resolved destination operand.
+     */
+    input(dst){
+        dst.write(this.inputValue);
+        this.inputReady = false;
+    }
+
+    /**
+     * Executes the OUTPUT instruction. Writes the value of the destination operand to the output device.
+     */
+    output(dst){
+        this.outputValues.push(dst.value & 0xFFFF);
     }
 }

@@ -27,6 +27,8 @@ export const OPCODES = {
     JMP: {code: 0o000100, type: "one"},
     CLR: {code: 0o005000, type: "one"},
     TST: {code: 0o005700, type: "one"},
+    INPUT: {code: 0o005400, type: "one"},
+    OUTPUT: {code: 0o005500, type: "one"},
 
     //JSR and RTS operand
     JSR: {code: 0o004000, type: "jsr"},
