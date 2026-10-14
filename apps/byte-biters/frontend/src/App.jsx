@@ -1,4 +1,4 @@
-import { useState, useRef } from "react"
+import { useState } from "react"
 import CodeEditor from "./components/CodeEditor"
 import Header from "./components/Header"
 import SidePanel from "./components/SidePanel"
@@ -70,6 +70,11 @@ export default function App() {
     showToast("Cleared program", "warning")
   }
 
+  const onInput = (value) => {
+    const state = backend.setInput(value)
+    setCpuState(state)
+  }
+
   return (
     // the main layout/format of the entire webpage
     <div className="h-screen w-screen bg-main-primary text-text-muted font-mono flex flex-col">
@@ -136,7 +141,7 @@ export default function App() {
         <Panel className="flex flex-row flex-1 h-full" defaultSize={30} minSize={200}>
           <div className="bg-border-primary min-w-2"></div>
           {/* refer to SidePanel component */}
-          <SidePanel></SidePanel>
+          <SidePanel output={cpuState.output} waitingForInput={cpuState.waitingForInput} onInput={onInput}></SidePanel>
         </Panel>
 
       </Group>
