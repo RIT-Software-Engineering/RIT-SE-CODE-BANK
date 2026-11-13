@@ -103,7 +103,7 @@ export function CourseDashboard() {
                             </div>
                         </div>
                         
-                         <div className="h-10"></div>
+                        <div className="h-10"></div>
                         <ResourceManager courseId={course.id} />
                         {started && !course?.isTemplate && (
                             <>

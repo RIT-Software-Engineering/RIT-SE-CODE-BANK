@@ -59,6 +59,15 @@ export function NotesPanel({ courseId }) {
         }
     }
 
+    async function setApproval(note, approve) {
+        try {
+            await CMTJsonFetch('POST', `notes/course/${courseId}/${note.id}/${approve ? 'approve' : 'unapprove'}`)
+            await load()
+        } catch {
+            setError(approve ? 'Could not approve this reminder.' : 'Could not undo the approval.')
+        }
+    }
+
     const openCount = notes.filter(note => note.status === 'open').length
     const dueCount = notes.filter(isDue).length;
     const isReminders = tab === 'reminders';
@@ -142,6 +151,18 @@ export function NotesPanel({ courseId }) {
                                 {note.status === 'archived' ? 'Restore' : 'Archive'}
                             </button>
                         </div>
+                        {note.dueAt && note.status === 'open' && (
+                            <div className="mt-1 text-sm">
+                                {!note.reminderStatus && !isDue(note) && (
+                                    <button className="underline" onClick={() => setApproval(note, true)}>Approve email</button>
+                                )}
+                                {['SCHEDULED', 'PROCESSING'].includes(note.reminderStatus) && (
+                                    <>Approved <button className="underline" onClick={() => setApproval(note, false)}>Undo</button></>
+                                )}
+                                {note.reminderStatus === 'SENT' && <>Email sent</>}
+                                {note.reminderStatus === 'FAILED' && <>Email failed to send</>}
+                            </div>
+                        )}
                     </li>
                 ))}
             </ul>
