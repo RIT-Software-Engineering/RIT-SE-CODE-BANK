@@ -5,9 +5,9 @@ import { compressedMetadataToObject } from '@se-code-bank/workflows-ecosystem'
 import { PrismaClient } from '../prisma/generated/client/index.js'
 import { findActionsByCode } from '../utils/workflows/api.js';
 import { CMTError, workflowsFetch } from '@se-code-bank/cmt-shared-utilities'
-import { scheduleHolidayReminders } from '../utils/notifier.js'
-import { findStartChild, isStarted } from '../utils/courseExecution.js'
 import { isNoteAction } from '../utils/notes.js'
+import { notifyOfCourseStart, scheduleHolidayReminders } from '../utils/notifier.js'
+import { findChildByCode, isStarted } from '../utils/courseExecution.js'
 
 /**
  * @import { WorkflowsAction } from '@se-code-bank/workflows-ecosystem'
@@ -572,7 +572,7 @@ router.put('/:id/start', async (req, res) =>{
     
     if (isStarted(state)) return res.json({execState: execStateType})
         
-    const startChild = findStartChild(state)
+    const startChild = findChildByCode(state, 'START_COURSE')
 
     if (!startChild) throw new CMTError({ userFacingMessage: 'Start course action not found.' })
     await workflowsFetch('POST', `/states/handleSubmit`, { actionStateId: startChild.id, stateType: 'completed' })
@@ -580,8 +580,14 @@ router.put('/:id/start', async (req, res) =>{
     const updatedState = await workflowsFetch('GET', `/states/workflow/${course.execWorkflowStateId}`)
     res.json({
         execState: updatedState.baseActionState.stateType
-   })
+    })
     await scheduleHolidayReminders(course)
+
+    try{
+        await notifyOfCourseStart(req.user, course);
+    } catch(error){
+        console.error('Failed to send welcome message:', error.message);
+    }
 })
 
 /**
