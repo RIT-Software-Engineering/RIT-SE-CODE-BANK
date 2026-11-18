@@ -62,7 +62,7 @@ export class Decode{
         return {
             type: givenType,
             linkReg: (instr >> 6) & 0b111,
-            dst: {Mode: (instr >> 3) & 0b111, REG: (instr) & 0b111}
+            dst: {mode: (instr >> 3) & 0b111, REG: (instr) & 0b111}
         };
     }
 

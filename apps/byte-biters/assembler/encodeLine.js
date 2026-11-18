@@ -124,8 +124,19 @@ function encodeInstruction(parsedData, symbols, lc) {
                 const {branchLabel} = parsedData;
                 return branchEncoder(opcodeInfo, branchLabel, symbols, lc);
             //create case for rts and jsr
+            case 'jsr':
+                return jsrEncoder(opcodeInfo, resolvedSrc, resolvedDst);
+            case 'rts':
+                return rtsEncoder(opcodeInfo, resolvedDst);
         }
     }
+
+    const suggestion = Object.keys(OPCODES).find((opcode) =>
+        opcode.startsWith(mnemonic.toUpperCase()) ||
+        mnemonic.toUpperCase().startsWith(opcode)
+    );
+    const suggestionMessage = suggestion ? ` Did you mean '${suggestion}'?` : "";
+    throw new Error(`Could not find instruction '${mnemonic}'.${suggestionMessage}`);
 }
 
 /**
@@ -145,7 +156,7 @@ function resolveOperand(location, symbols, pc) {
     }
 
     if(location.mode == "indexed" && location.reg == 7) {
-        offset = (offset - (pc + 2));
+        offset = (offset - (pc + 4));
     }
 
     return{...location, offset};
@@ -229,4 +240,41 @@ function branchEncoder(opcodeInfo, label, symbols, pc) {
     }
 
     return [opcodeInfo.code | ((offset >> 1) & 0xFF)];
+}
+
+/**
+ * Encodes an jsr instruction using the link register and destination operand. 
+ * Packs the opcode, link register bits, and destination operand bits into the 
+ * first word, then appends an extra word for any destination operand requiring 
+ * an offset. 
+ * @param {object} opcodeInfo The JSR opcode entry.
+ * @param {object} linkReg The link-register operand.
+ * @param {object} dst The resolved destination operand.
+ * @return {number[]} The encoded instruction words.
+ */
+function jsrEncoder(opcodeInfo, linkReg, dst) {
+    if(!linkReg || linkReg.mode !== "register" ||!dst){
+        throw new Error(" JSR instruction requires a link register and a destination operand");
+    }
+    const word = opcodeInfo.code | (linkReg.reg << 6) | encodeOperand(dst);
+    const wordArray = [word];
+    if(dst.offset !== null){
+        wordArray.push(Number(dst.offset));
+    }
+    return wordArray;
+
+}
+
+/**
+ * Encodes an rts instruction using the return register. Packs the opcode and 
+ * return register bits into the first word. 
+ * @param {object} opcodeInfo The RTS opcode entry.
+ * @param {object} returnReg The resolved return register operand.
+ * @return {number[]} The encoded instruction words.
+ */
+function rtsEncoder(opcodeInfo, returnReg) {
+    if(!returnReg || returnReg.mode !== "register"){
+        throw new Error("RTS requires a return register");
+    }
+    return [opcodeInfo.code | returnReg.reg];
 }

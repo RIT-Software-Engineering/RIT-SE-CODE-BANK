@@ -483,6 +483,12 @@ export class CPU {
             case 'JMP':
                 this.jmp(oper.dst);
                 break;
+            case 'JSR':
+                this.jsr(oper.linkReg, oper.dst);
+                break;
+            case 'RTS':
+                this.rts(oper.returnReg);
+                break;
             case 'BR':
                 this.br(oper);
                 break;
@@ -719,6 +725,38 @@ export class CPU {
     }
 
     /**
+     * Executes the JSR instruction. Saves the current program counter to the specified link register,
+     * pushes the return address onto the stack, and loads the destination effective address into
+     * the program counter, transferring control to the specified location. None of
+     * the condition flags (N, Z, V, C) are modified by JSR.
+     * @param {object} linkReg The register to store the return address in.
+     * @param {object} dst The resolved destination operand containing the effective address.
+     */
+    jsr(linkReg, dst){
+        const returnAddress = this.registers[REG.PC];
+        this.registers[REG.SP]  -= 2;
+        this.writeWord(
+            this.registers[linkReg],
+            this.registers[REG.SP]
+        );
+        this.registers[linkReg] = returnAddress;
+        this.registers[REG.PC] = dst.address;
+    }
+
+    /**
+     * Executes the RTS instruction. Pops the return address from the stack and loads it into the program counter,
+     * transferring control back to the calling subroutine. 
+     * None of the condition flags (N, Z, V, C) are modified by RTS.
+     * @param {object} returnReg 
+     */
+    rts(returnReg){
+        this.registers[REG.PC] = this.registers[returnReg];
+        this.registers[returnReg] = this.readWord(this.registers[REG.SP]);
+        this.registers[REG.SP] += 2;
+    }
+
+
+    /**
      * Executes the BR instruction. Applies the signed branch displacement to the
      * current program counter and transfers control to the computed
      * address. None of the condition flags (N, Z, V, C) are modified by BR.
@@ -807,6 +845,7 @@ export class CPU {
 
     /**
      * Executes the INPUT instruction. Reads a value from the input device and writes it to the destination operand.
+     * The flags (N, Z, V, C) are not affected by INPUT.
      * @param {object} dst The resolved destination operand.
      */
     input(dst){
@@ -816,6 +855,8 @@ export class CPU {
 
     /**
      * Executes the OUTPUT instruction. Writes the value of the destination operand to the output device.
+     * The flags (N, Z, V, C) are not affected by OUTPUT.
+     * @param {object} dst The resolved destination operand.
      */
     output(dst){
         this.outputValues.push(dst.value & 0xFFFF);
