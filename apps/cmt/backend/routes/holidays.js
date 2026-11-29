@@ -48,7 +48,7 @@ router.post("/", async (req, res) => {
     const { name, date, endDate, id, notify, sendAt } = req.body;
     const dateError = validateHolidayDates(date, endDate);
 
-    if (dateError) return res.status(400).json({message: dateError});
+    if (dateError) return res.status(400).json({error: {userFacingMessage: dateError}});
 
     const course = await prisma.course.findUnique({
         where: {id: parseInt(id)}
@@ -132,7 +132,7 @@ router.put("/course/:courseId", async (req, res) => {
     const { asid: actionStateId } = req.query;
     const dateError = validateHolidayDates(date, endDate);
 
-    if (dateError) return res.status(400).json({message: dateError});
+    if (dateError) return res.status(400).json({error: {userFacingMessage: dateError}});
     
     await prisma.holiday.create({
         data: {
@@ -165,7 +165,7 @@ router.put("/:holidayId", async (req, res) => {
     const {name, date, endDate, notify, sendAt} = req.body;
     const dateError = validateHolidayDates(date, endDate);
 
-    if (dateError) return res.status(400).json({message: dateError});
+    if (dateError) return res.status(400).json({error: {userFacingMessage: dateError}});
     
     const existing = await prisma.holiday.findUnique({
         where: {id: Number(holidayId)},

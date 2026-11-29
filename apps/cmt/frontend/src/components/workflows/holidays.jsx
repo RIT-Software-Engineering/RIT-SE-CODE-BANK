@@ -119,9 +119,8 @@ export function Holidays() {
         const isAdd = change === 'add';
         const isDelete = change === 'delete';
         
-        // let json = null;
         if (isDelete){
-            await CMTJsonFetch('DELETE', `holidays/${holidayId}`);                                                                                                                                                                                                                                                                                      
+            await CMTJsonFetch('DELETE', `holidays/${holidayId}`);                                                                                                                                                                                                                                                                          
             setPendingHoliday(null);
             loadHolidays();
             window.dispatchEvent(new Event(HOLIDAYS_CHANGED)) // trigger an event when there is a change to holidays so the holidays in session.jsx isn't stale
