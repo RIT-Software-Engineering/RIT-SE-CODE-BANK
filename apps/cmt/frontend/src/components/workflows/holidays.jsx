@@ -108,19 +108,36 @@ export function Holidays() {
 
     const onSubmit = () => setPendingHoliday({change: 'add', name: holidayName, date: startDate, endDate})
     const onChange = (holidayId, updated) => setPendingHoliday({change: 'update', holidayId, ...updated})
+    const onDelete = (holidayId) => {
+        const {name} = holidays.find(holiday => holiday.id === holidayId);
+        setPendingHoliday({change: 'delete', holidayId, name});
+    }
 
     // save the change to the holiday list and notify if necessary
     async function saveAndNotify(notificationOption) {
         const {change, holidayId, name, date, endDate} = pendingHoliday;
+        const isAdd = change === 'add';
+        const isDelete = change === 'delete';
+        
+        // let json = null;
+        if (isDelete){
+            await CMTJsonFetch('DELETE', `holidays/${holidayId}`);                                                                                                                                                                                                                                                                                      
+            setPendingHoliday(null);
+            loadHolidays();
+            window.dispatchEvent(new Event(HOLIDAYS_CHANGED)) // trigger an event when there is a change to holidays so the holidays in session.jsx isn't stale
+            notifyListChanged();
+            return
+        }
+
         const body = {
             name,
             date: new Date(date).toISOString(),
             endDate: endDate ? new Date(endDate).toISOString() : null,
-            id: parseInt(id)
+            id: parseInt(id),
+            ...toNotifyBody(notificationOption)
         }
 
-        const isAdd = change === 'add';
-        const json = isAdd ? await CMTJsonFetch('POST', 'holidays', body) : await CMTJsonFetch('PUT', `holidays/${holidayId}`, body)
+        const json = isAdd ? await CMTJsonFetch('POST', 'holidays', body) : await CMTJsonFetch('PUT', `holidays/${holidayId}`, body);
 
         setPendingHoliday(null)
         loadHolidays()
@@ -141,14 +158,6 @@ export function Holidays() {
         } catch {
             setNotifyResult(toNotifyResult(false))
         }
-    }
-
-    const onDelete = (holidayId) => {
-        CMTJsonFetch('DELETE', `holidays/${holidayId}`).then(() => {
-            loadHolidays()
-            window.dispatchEvent(new Event(HOLIDAYS_CHANGED))
-            notifyListChanged()
-        })
     }
 
     return (
@@ -247,18 +256,24 @@ function HolidayModal({holiday, showNotify, onConfirm, onClose}) {
         }
     }
 
+    const isAdd = holiday?.change === 'add';
+    const isDelete = holiday?.change === 'delete';
+    const askNotify = showNotify && !isDelete;
+
     return (
         <Modal show={Boolean(holiday)} onHide={close} centered>
             <Modal.Header closeButton>
                 <Modal.Title>
-                    {holiday?.change === 'add' ? 'Add' : 'Save Changes to'} <strong>{holiday?.name}</strong>
+                    {isAdd ? 'Add' : isDelete ? 'Remove' : 'Save Changes to'} <strong>{holiday?.name}</strong>
                 </Modal.Title>
             </Modal.Header>
             <Modal.Body>
                 <p>
-                    The changes will be reflected on the schedule.
+                    {isDelete
+                        ? 'This removes the holiday from the schedule. Any waiting reminder for it will be cancelled.'
+                        : 'The changes will be reflected on the schedule.'}
                 </p>
-                {showNotify &&
+                {askNotify &&
                     <>
                         <p>
                         Notify students about this schedule change?
@@ -270,8 +285,8 @@ function HolidayModal({holiday, showNotify, onConfirm, onClose}) {
             </Modal.Body>
             <Modal.Footer>
                 <Button variant="secondary" onClick={close} disabled={submitting}>Cancel</Button>
-                <Button variant="primary" onClick={confirmHoliday} disabled={submitting || (showNotify && !isNotifyReady(notificationOption))}>
-                    {submitting ? 'Adding changes...' : 'Continue'}
+                <Button variant={isDelete ? "danger" : "primary"} onClick={confirmHoliday} disabled={submitting || (askNotify && !isNotifyReady(notificationOption))}>
+                    {submitting ? 'Saving changes...' : 'Continue'}
                 </Button>
             </Modal.Footer>
         </Modal>

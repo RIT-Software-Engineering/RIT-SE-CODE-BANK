@@ -45,10 +45,22 @@ router.get("/:courseId", async(req, res) => {
  * ```
  */
 router.post("/", async (req, res) => {
-    const { name, date, endDate, id } = req.body;
+    const { name, date, endDate, id, notify, sendAt } = req.body;
     const dateError = validateHolidayDates(date, endDate);
 
     if (dateError) return res.status(400).json({message: dateError});
+
+    const course = await prisma.course.findUnique({
+        where: {id: parseInt(id)}
+    })
+    const started = await hasStarted(course);
+
+    if (started && notify === 'later'){
+        const check = validateSendDate(sendAt, latestNotifyTime(new Date(date)));
+        if (check.error){
+            return res.status(400).json({error: {userFacingMessage: check.error}});
+        }
+    }
 
     const holiday = await prisma.holiday.create({
         data: {
@@ -58,10 +70,6 @@ router.post("/", async (req, res) => {
             course: {connect: {id: parseInt(id)}}
         }
     });
-    const course = await prisma.course.findUnique({
-        where: {id: parseInt(id)}
-    })
-    const started = await hasStarted(course);
 
     res.json({ holiday, change: 'add', notifyPrompt: started })
 });
@@ -154,11 +162,31 @@ router.put("/course/:courseId", async (req, res) => {
  */ 
 router.put("/:holidayId", async (req, res) => {
     const {holidayId} = req.params;
-    const {name, date, endDate} = req.body;
+    const {name, date, endDate, notify, sendAt} = req.body;
     const dateError = validateHolidayDates(date, endDate);
 
     if (dateError) return res.status(400).json({message: dateError});
     
+    const existing = await prisma.holiday.findUnique({
+        where: {id: Number(holidayId)},
+        include: {course: true}
+    });
+    if (!existing){
+        return res.status(404).json({message: 'Holiday not found'});
+    }
+    
+    const started = await hasStarted(existing.course)
+    const pendingNotice = await prisma.notification.findFirst({
+        where: {courseId: existing.courseId, triggerId: existing.id, event: 'holiday', status: 'SCHEDULED'},
+    })
+
+    if (started && !pendingNotice && notify === 'later'){
+        const check = validateSendDate(sendAt, latestNotifyTime(new Date(date)));
+        if (check.error){
+            return res.status(400).json({error: {userFacingMessage: check.error}});
+        }
+    }
+
     const updatedHoliday = await prisma.holiday.update({
         where: {id: Number(holidayId)},
         data: {
@@ -166,13 +194,7 @@ router.put("/:holidayId", async (req, res) => {
             date: date ? new Date(date) : null,
             endDate: endDate ? new Date(endDate) : null
         },
-        include: {course: true}
     });
-    const started = await hasStarted(updatedHoliday.course)
-
-    const pendingNotice = await prisma.notification.findFirst({
-        where: {courseId: updatedHoliday.courseId, triggerId: updatedHoliday.id, event: 'holiday', status: 'SCHEDULED'},
-    })
 
     if (pendingNotice){
         await updateNotification(pendingNotice.id, {
