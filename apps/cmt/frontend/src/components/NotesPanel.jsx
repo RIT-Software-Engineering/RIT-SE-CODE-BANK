@@ -112,6 +112,9 @@ export function NotesPanel({ courseId }) {
                 onClick={() => setOpen(true)}
             >
                 My notes ({openCount})
+                {dueCount > 0 && (
+                    <span className="mt-1 rounded-full bg-red-500 text-white py-2 text-xs font-semibold">{dueCount}</span>
+                )}
             </button>
         )
     }
@@ -126,7 +129,15 @@ export function NotesPanel({ courseId }) {
             <div className="flex border-b text-sm">
                 {['notes', 'reminders'].map(name => (
                     <button key={name} className={`flex-1 p-2 ${tab === name ? 'border-b-2 border-black font-semibold' : 'text-gray-500'}`} onClick={() => setTab(name)}>
-                        {name === 'notes' ? 'Notes' : `Reminders${dueCount > 0 ? ` (${dueCount})` : ''}`}
+                        {name === 'notes' ? 'Notes' : (
+                            <>
+                                Reminders
+                                {dueCount > 0 && (
+                                    <span className="ml-1 rounded-full bg-red-500 text-white px-2 text-xs font-semibold"
+                                        aria-label={`${dueCount} due`}>{dueCount}</span>
+                                )}
+                            </>
+                        )}
                     </button>
                 ))}
             </div>
