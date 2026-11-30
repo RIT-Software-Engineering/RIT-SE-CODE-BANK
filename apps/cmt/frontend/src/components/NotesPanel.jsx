@@ -225,7 +225,10 @@ export function NotesPanel({ courseId }) {
                                                 <input type="datetime-local" min={nowET()} required className="mb-1 w-full rounded border p-1"
                                                     value={draftDue} onChange={e => setDraftDue(e.target.value)} />
                                             )}
-                                            <Button size="sm" disabled={working} onClick={() => saveEdit(note)}>Save</Button>{' '}
+                                            {!draftText.trim() && (
+                                                <p className="text-xs mb-1 text-gray-500">Text cannot be empty. Cancel and archive the note instead.</p>
+                                            )}
+                                            <Button size="sm" disabled={working || !draftText.trim()} onClick={() => saveEdit(note)}>Save</Button>{' '}
                                             <Button size="sm" variant="secondary" disabled={working} onClick={() => setEditingId(null)}>Cancel</Button>
                                         </div>
                                     ) : (
