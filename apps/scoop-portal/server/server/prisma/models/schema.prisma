@@ -190,3 +190,8 @@ model Login {
   updatedAt DateTime @updatedAt
   user      users?
 }
+
+model Courses {
+  id      Int     @id @default(autoincrement())
+  name    String  @unique
+}

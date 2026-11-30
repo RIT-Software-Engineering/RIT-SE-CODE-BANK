@@ -41,9 +41,10 @@ const TYPE_LABELS = {
   scoopervisor: "Scoopervisor",
   advisor: "Advisor",
   applicant: "Applicant",
+  scoopdinator: "Scoopdinator"
 };
 
-const USER_TYPES = ["scooployee", "scoopervisor", "prospect", "advisor", "applicant"];
+const USER_TYPES = ["scooployee", "scoopervisor", "prospect", "advisor", "applicant", "scoopdinator"];
 
 const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
@@ -543,6 +544,7 @@ export default function ViewScooployees() {
                     <MenuItem value="scooployee">Scooployee</MenuItem>
                     <MenuItem value="scoopervisor">Scoopervisor</MenuItem>
                     <MenuItem value="advisor">Advisor</MenuItem>
+                    <MenuItem value="scoopdinator">Scoopdinator</MenuItem>
                   </Select>
                   {editErrors.type && <Typography variant="caption" color="error" sx={{ mt: 0.5, ml: 1.75 }}>{editErrors.type}</Typography>}
                 </FormControl>
@@ -670,6 +672,7 @@ export default function ViewScooployees() {
                 <MenuItem value="scooployee">Scooployee</MenuItem>
                 <MenuItem value="scoopervisor">Scoopervisor</MenuItem>
                 <MenuItem value="advisor">Advisor</MenuItem>
+                <MenuItem value="scoopdinator">Scoopdinator</MenuItem>
               </Select>
               {addErrors.type && <Typography variant="caption" color="error" sx={{ mt: 0.5, ml: 1.75 }}>{addErrors.type}</Typography>}
             </FormControl>
@@ -740,6 +743,7 @@ export default function ViewScooployees() {
                 <MenuItem value="scooployee">Scooployee</MenuItem>
                 <MenuItem value="scoopervisor">Scoopervisor</MenuItem>
                 <MenuItem value="advisor">Advisor</MenuItem>
+                <MenuItem value="scoopdinator">Scoopdinator</MenuItem>
               </Select>
             </FormControl>
             <FormControl fullWidth>
