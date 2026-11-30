@@ -198,11 +198,11 @@ export function NotesPanel({ courseId }) {
                         </div>
 
                         <div className="mt-1 text-right">
-                            <button className="text-sm underline" onClick={() => setStatus(note, note.status === 'archived' ? 'open' : 'archived')}>
+                            <button className="text-sm underline px-2 py-2" onClick={() => setStatus(note, note.status === 'archived' ? 'open' : 'archived')}>
                                 {note.status === 'archived' ? 'Restore' : 'Archive'}
                             </button>
                             {note.status !== 'archived' && editingId !== note.id && (
-                                <button className="mr-3 text-sm underline" onClick={() => startEdit(note)}>Edit</button>
+                                <button className="mr-3 text-sm underline px-2 py-2" onClick={() => startEdit(note)}>Edit</button>
                             )}
                         </div>
                         {note.dueAt && note.status === 'open' && (
@@ -211,7 +211,7 @@ export function NotesPanel({ courseId }) {
                                     <button className="underline" onClick={() => setApproval(note, true)}>Approve email</button>
                                 )}
                                 {['SCHEDULED', 'PROCESSING'].includes(note.reminderStatus) && (
-                                    <>Approved <button className="underline" onClick={() => setApproval(note, false)}>Undo</button></>
+                                    <>Scheduled <button className="underline" onClick={() => setApproval(note, false)}>Undo</button></>
                                 )}
                                 {note.reminderStatus === 'SENT' && <>Email sent</>}
                                 {note.reminderStatus === 'FAILED' && <>Email failed to send</>}
