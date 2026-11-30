@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from 'react-bootstrap'
 import { CMTJsonFetch } from '../utils/api.js'
+import { NOTIFICATIONS_CHANGED, notifyListChanged } from './PendingNotification.jsx';
 
 // using ET as the default for now. consider localization needs later
 //using sv-SE (Swedish) locale so the format matches that of the dueAt field (YYYY-MM-DDTHH:mm) - the alternative is longer and more confusing
@@ -37,6 +38,11 @@ export function NotesPanel({ courseId }) {
     )
     useEffect(() => { void load() }, [load])
 
+    useEffect(() => {
+        window.addEventListener(NOTIFICATIONS_CHANGED, load);
+        return () => window.removeEventListener(NOTIFICATIONS_CHANGED, load);
+    }, [load])
+
     async function addNote(event) {
         event.preventDefault()
         if (!text.trim() || busy || (isReminders && !dueAt)) return
@@ -56,7 +62,7 @@ export function NotesPanel({ courseId }) {
     async function setStatus(note, status) {
         try {
             await CMTJsonFetch('PATCH', `notes/course/${courseId}/${note.id}`, { status })
-            await load()
+            notifyListChanged()
         } catch {
             setError('Could not update the note.')
         }
@@ -65,7 +71,7 @@ export function NotesPanel({ courseId }) {
     async function setApproval(note, approve) {
         try {
             await CMTJsonFetch('POST', `notes/course/${courseId}/${note.id}/${approve ? 'approve' : 'unapprove'}`)
-            await load()
+            notifyListChanged()
         } catch {
             setError(approve ? 'Could not approve this reminder.' : 'Could not undo the approval.')
         }

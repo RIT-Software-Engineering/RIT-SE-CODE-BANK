@@ -109,12 +109,12 @@ export function CourseDashboard() {
                             
                             <div className="h-10"></div>
                             <ResourceManager  key={course.id} courseId={course.id} />
-                            {started && !course?.isTemplate && (
+                            {!course?.isTemplate && execState != null && (
                                 <>
-                                    <PendingNotifications courseId={course.id} />
-                                    <NotificationPreview courseId={course.id} />
+                                    <PendingNotifications courseId={course.id} started={started} />
                                 </>
                             )}
+                            {started && !course?.isTemplate && (<NotificationPreview courseId={course.id} />)}
                             <div className='mb-5 border-b mt-10'>
                                 <span className="text-3xl" id="sessions">Sessions</span>
                                 <p>Sessions are a single ocurrence of a class lecture. Each session appears as a row in the course site.</p>
