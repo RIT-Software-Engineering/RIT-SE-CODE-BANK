@@ -18,6 +18,7 @@ export function NotesPanel({ courseId }) {
     const [notes, setNotes] = useState([]);
     const [text, setText] = useState('');
     const [showArchived, setShowArchived] = useState(false);
+    const [hideDone, setHideDone] = useState(false);
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
     const [busyId, setBusyId] = useState(null);
@@ -124,9 +125,12 @@ export function NotesPanel({ courseId }) {
     const openCount = notes.filter(note => note.status === 'open').length
     const dueCount = notes.filter(isDue).length;
     const isReminders = tab === 'reminders';
+    const statusRank = {open: 0, done: 1, archived: 2};
     const byDue = (a, b) => Number(isDue(b)) - Number(isDue(a)) || a.dueAt.localeCompare(b.dueAt);
-    const visible = notes.filter(note => isReminders ? note.dueAt : !note.dueAt);
-    if (isReminders) visible.sort(byDue);
+    const visible = notes
+        .filter(note => (isReminders ? note.dueAt : !note.dueAt))
+        .filter(note => !(hideDone && note.status === 'done'))
+        .sort((a, b) => statusRank[a.status] - statusRank[b.status] || (isReminders ? byDue(a, b) : 0));
 
     if (!open) {
         return (
@@ -267,6 +271,9 @@ export function NotesPanel({ courseId }) {
             <div className="border-t p-2 text-sm">
                 <label>
                     <input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} /> Show archived
+                </label>
+                <label className="ml-3">
+                    <input type="checkbox" checked={hideDone} onChange={event => setHideDone(event.target.checked)} /> Hide done
                 </label>
             </div>
         </aside>
