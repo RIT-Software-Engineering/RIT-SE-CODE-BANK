@@ -23,7 +23,7 @@ const CTA_DESTINATIONS = {
 
 function cmtSiteUrl(path){
     const frontendPort = Number(process.env.PORT) || 3010;
-    const baseUrl = (process.env.BASE_URL || `http://localhost:${frontendPort}`).replace(/\/$/, '');
+    const baseUrl = (process.env.FRONTEND_URL || process.env.BASE_URL || `http://localhost:${frontendPort}`).replace(/\/$/, '');
     return `${baseUrl}/cmt/${path.replace(/^\/+/, '')}`;
 }
 
