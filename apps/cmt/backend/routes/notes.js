@@ -152,6 +152,11 @@ router.patch('/course/:courseId/:stateId', async (req, res) => {
     if (!note) {
         return res.status(404).json({error: "Note not found"});
     }
+
+    if (status !== 'open') {
+        await cancelReminder(course.id, note.id);
+    }
+
     res.json({ note });
 })
 
