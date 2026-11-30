@@ -1,6 +1,6 @@
 import { PrismaClient } from '../prisma/generated/client/index.js';
 import { campusInstant } from './courseClock.js';
-import { addNotification, courseLabel, deleteNotification, validateSendDate } from './notifier.js';
+import { addNotification, courseLabel, deleteNotification, updateNotification, validateSendDate } from './notifier.js';
 
 const prisma = new PrismaClient();
 
@@ -17,6 +17,23 @@ function findRow(courseId, noteId) {
     });
 }
 
+function buildReminderContext(course, note, whenToSend){
+    const courseName = courseLabel(course);
+    const oneLine = note.text.replace(/\s+/g, ' ').trim();
+    const chars = Array.from(oneLine);
+    const preview = chars.length > 20 ? chars.slice(0, 20).join('').trimEnd() + "..." : oneLine;
+
+    return {
+        subject: `${courseName}: Reminder - ${preview}`,
+        courseName,
+        noteId: note.id,
+        noteText: note.text,
+        dueLabel: whenToSend.toLocaleString('en-US', {
+            timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+        }) + ' ET',
+    };
+}
+
 export async function approveReminder(course, user, note) {
     if (!note.dueAt) return {error: 'Only reminders can be emailed.'};
 
@@ -31,23 +48,12 @@ export async function approveReminder(course, user, note) {
     const professor = await prisma.professor.findUnique({ where: { id: user.uid } });
     if (!professor?.email) return {error: 'There is no email address on file for you.'};
 
-    const courseName = courseLabel(course);
-    const oneLine = note.text.replace(/\s+/g, ' ').trim();
-    const chars = Array.from(oneLine);
-    const preview = chars.length > 20 ? chars.slice(0, 20).join('').trimEnd() + "..." : oneLine;
+    const context = buildReminderContext(course, note, check.whenToSend);
 
     await addNotification(course.id, {
         event: 'note_reminder',
         triggerId: null,
-        context: {
-            subject: `${courseName}: Reminder - ${preview}`,
-            courseName,
-            noteId: note.id,
-            noteText: note.text,
-            dueLabel: check.whenToSend.toLocaleString('en-US', {
-                timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-            }) + ' ET',
-        },
+        context: context,
         recipients: [{email: professor.email, uid: user.uid}],
         sendAt: check.whenToSend,
     });
@@ -57,6 +63,22 @@ export async function approveReminder(course, user, note) {
 export async function cancelReminder(courseId, noteId) {
     const row = await findRow(courseId, noteId);
     return row ? await deleteNotification(row.id) : false;
+}
+
+export async function updateReminder(course, note){
+    const reminder = await findRow(course.id, note.id);
+    if (!reminder || reminder.status !== 'SCHEDULED') return;
+
+    if (!note.dueAt){
+        await deleteNotification(reminder.id);
+        return;
+    }
+
+    const whenToSend = dueToInstant(note.dueAt);
+    await updateNotification(reminder.id, {
+        context: buildReminderContext(course, note, whenToSend),
+        sendAt: whenToSend,
+    })
 }
 
 export async function reminderStatuses(courseId) {

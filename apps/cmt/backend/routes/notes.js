@@ -1,10 +1,13 @@
 import express from 'express'
 import { PrismaClient } from '../prisma/generated/client/index.js';
 import { createNote, editNote, listNotes, setNoteStatus } from '../utils/notes.js';
-import { approveReminder, cancelReminder, reminderStatuses } from '../utils/noteReminders.js';
+import { approveReminder, cancelReminder, dueToInstant, reminderStatuses, updateReminder } from '../utils/noteReminders.js';
+import courseNow from '../utils/courseClock.js';
 
 const MAX_NOTE_LENGTH = 2000;
 const DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+const isPast = dueAt => dueToInstant(dueAt) < courseNow();
+const PAST_ERROR = "Due date cannot be in the past";
 
 const router = express.Router();
 export default router;
@@ -87,6 +90,9 @@ router.post('/course/:courseId', async (req, res) => {
 
     if (dueAt != null && !DUE_DATE_PATTERN.test(dueAt)) {
         return res.status(400).json({error: "Invalid due date format"});
+    }
+    if (dueAt && isPast(dueAt)){
+        return res.status(400).json({error: PAST_ERROR});
     }
 
     const note = await createNote(course, user.uid, text, dueAt ?? null);
@@ -184,8 +190,20 @@ router.put('/course/:courseId/:stateId', async (req, res) => {
     if (dueAt != null && !DUE_DATE_PATTERN.test(dueAt)) {
         return res.status(400).json({error: "Invalid due date format"});
     }
+    if (dueAt != null) {
+        const existing = await findMyNote(course, user, req.params.stateId);
+
+        if (!existing){
+            return res.status(404).json({error: "Note not found"});
+        }
+        if (dueAt !== existing.dueAt && isPast(dueAt)){
+            return res.status(400).json({error: PAST_ERROR});
+        }
+    }
 
     const note = await editNote(course.execWorkflowStateId, user.uid, req.params.stateId, {text: cleanText, dueAt});
     if (!note) return res.status(404).json({error: "Note not found"});
+
+    await updateReminder(course, note);
     res.json({ note });
 });
