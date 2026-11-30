@@ -83,7 +83,7 @@ export function PendingNotifications({courseId, started}){
                             <tr key={row.id}>
                                 <td>
                                     {row.event === 'note_reminder' 
-                                        ? <>Reminder: {row.context?.noteText}</>
+                                        ? <div className="truncate" style={{maxWidth: '40ch'}} title={row.context?.noteText}>Reminder: {row.context?.noteText}</div>
                                         : (row.context?.subject ?? row.event)
                                     }
                                 </td>

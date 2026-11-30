@@ -32,11 +32,15 @@ export async function approveReminder(course, user, note) {
     if (!professor?.email) return {error: 'There is no email address on file for you.'};
 
     const courseName = courseLabel(course);
+    const oneLine = note.text.replace(/\s+/g, ' ').trim();
+    const chars = Array.from(oneLine);
+    const preview = chars.length > 20 ? chars.slice(0, 20).join('').trimEnd() + "..." : oneLine;
+
     await addNotification(course.id, {
         event: 'note_reminder',
         triggerId: null,
         context: {
-            subject: `${courseName}: Reminder`,
+            subject: `${courseName}: Reminder - ${preview}`,
             courseName,
             noteId: note.id,
             noteText: note.text,
