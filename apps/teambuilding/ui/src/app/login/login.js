@@ -33,7 +33,7 @@ export default function LoginPage() {
     try {
       // Adjusted API path to match your new API location
       console.log(username);
-      const res = await fetch("http://localhost:3000/api/user-role?username=" + username);
+      const res = await fetch("/teambuilding/api/user-role?username=" + username);
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Login failed.");
@@ -50,6 +50,8 @@ export default function LoginPage() {
       }
     } catch {
       setError("Server error.");
+	const text = res.text();
+	    console.log("login response text:", text);
     }
   };
 

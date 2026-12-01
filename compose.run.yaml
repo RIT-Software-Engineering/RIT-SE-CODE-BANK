@@ -1,0 +1,50 @@
+
+name: rit-se-code-bank
+
+services:
+  mariadb:
+    image: mariadb:latest
+    container_name: mariadb-container
+    environment:
+      MARIADB_DATABASE: ${DB_NAME}
+      MARIADB_USER: ${DB_USER}
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    ports:
+      - "7706:3306"
+    restart: unless-stopped
+
+  backend:
+    image: teambuilding-backend:${TAG:-latest}
+    container_name: teambuilding-backend-container
+    environment:
+      DATABASE_URL: mysql://${DB_USER}:${DB_PASSWORD}@mariadb:3306/${DB_NAME}
+    ports:
+      - "7000:3000"
+    depends_on:
+      - mariadb
+    restart: unless-stopped
+
+  frontend:
+    image: teambuilding-frontend:${TAG:-latest}
+    container_name: teambuilding-frontend-container
+    ports:
+      - "7001:3000"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  proto-app:
+    image: proto-app:${TAG:-latest}
+    container_name: proto-app-container
+    ports:
+      - "7002:3000"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  mariadb_data:
+

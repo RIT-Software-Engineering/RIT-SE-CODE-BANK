@@ -1,0 +1,22 @@
+
+name: proto-apps
+
+services:
+  teambuilding-backend:
+    build:
+      context: ./apps/teambuilding/express
+      dockerfile: Dockerfile
+    image: teambuilding-backend:${TAG:-latest}
+
+  teambuilding-frontend:
+    build:
+      context: .
+      dockerfile: apps/teambuilding/ui/Dockerfile
+    image: teambuilding-frontend:${TAG:-latest}
+
+  proto-frontend:
+    build:
+      context: .
+      dockerfile: apps/demo-app/Dockerfile
+    image: proto-app:${TAG:-latest}
+

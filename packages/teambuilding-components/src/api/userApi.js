@@ -1,4 +1,4 @@
-const API_BASE_URL = "http://localhost:3000/api";
+const API_BASE_URL = "/teambuilding/api";
 
 export async function fetchUserDetails(username) {
     const response = await fetch(

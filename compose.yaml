@@ -1,11 +1,27 @@
 services:
+  mariadb:
+    image: mariadb:latest
+    container_name: team_maria
+    environment:
+      MARIADB_ROOT_PASSWORD: DB_ROOT_PASSWORD
+      MARIADB_DATABASE: DB_NAME
+      MARIADB_USER: DB_USER
+      MARIADB_PASSWORD: DB_PASSWORD
+      DATABASE_URL: mysql://DB_USER:DB_PASSWORD@mariadb:3306/DB_NAME
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    ports:
+      - "7706:3306" 
+    restart: unless-stopped
   backend:
     build:
       context: ./apps/teambuilding/express
       dockerfile: Dockerfile
     container_name: my-backend-container
+    environment:
+      DATABASE_URL: mysql://DB_USER:DB_PASSWORD@mariadb:3306/DB_NAME
     ports:
-      - "3000:3000"
+      - "7000:3000"
 
   frontend:
     build:
@@ -13,7 +29,7 @@ services:
       dockerfile: apps/teambuilding/ui/Dockerfile
     container_name: my-frontend-container
     ports:
-      - "3001:3000"
+      - "7001:3000"
     depends_on:
       - backend
 
@@ -23,7 +39,9 @@ services:
       dockerfile: apps/demo-app/Dockerfile
     container_name: demo-app-container
     ports:
-      - "3002:3000"
+      - "7002:3000"
     depends_on:
       - backend
     
+volumes:
+  mariadb_data:
