@@ -29,15 +29,16 @@ function toNote(child){
         createdAt: metaOf(child, "createdAt"),
         lastUpdatedAt: metaOf(child, "updatedAt"),
         dueAt: metaOf(child, "dueAt"),
+        target: metaOf(child, "target")
     }
 }
 
-export async function createNote(course, userId, text, dueAt=null){
+export async function createNote(course, userId, text, dueAt=null, target=null){
     const created = await createAction(
         userId, "Note to Self", text, 'simple',
         {code: NOTE_CODE, ownerId: userId, courseId: course.id,
             createdAt: new Date().toISOString(), 
-            updatedAt: new Date().toISOString(), dueAt
+            updatedAt: new Date().toISOString(), dueAt, target
         }, null);
 
     try{
@@ -61,7 +62,7 @@ export async function createNote(course, userId, text, dueAt=null){
     }
 }
 
-export async function editNote(execStateId, userId, stateId, {text, dueAt}){
+export async function editNote(execStateId, userId, stateId, {text, dueAt, target}){
     const state = await workflowsFetch('GET', `states/workflow/${execStateId}`);
     const child = state?.baseActionState?.children?.find(child => child.id === stateId);
     if (!child || metaOf(child, 'code') !== NOTE_CODE || metaOf(child, 'ownerId') !== userId) return null;
@@ -69,6 +70,7 @@ export async function editNote(execStateId, userId, stateId, {text, dueAt}){
     const metadata = Object.fromEntries(child.action.metadata.map(row => [row.key, JSON.parse(row.value)]));
     metadata.updatedAt = new Date().toISOString();
     if (dueAt !== undefined) metadata.dueAt = dueAt;
+    if (target !== undefined) metadata.target = target;
 
     await workflowsFetch('PUT', `actions/${child.actionId}`, {
         ...(text !== undefined ? {description: text} : {}),
@@ -79,6 +81,7 @@ export async function editNote(execStateId, userId, stateId, {text, dueAt}){
         ...toNote(child),
         text: text ?? child.action.description,
         dueAt: metadata.dueAt ?? null,
+        target: metadata.target ?? null,
         lastUpdatedAt: metadata.updatedAt,
     };
 }
