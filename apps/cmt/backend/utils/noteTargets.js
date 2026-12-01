@@ -33,7 +33,12 @@ async function findLabel(courseId, type, id) {
     return material ? getPlainLabel(`${material.type}: ${material.label}`) : null;
 }
 
-// turns the input from the browser into the format to be stored
+/**
+ * Turns the input from the browser into the format to be stored
+ * @param {*} courseId id of the course
+ * @param {*} input input from the user
+ * @returns the built target or an error message
+*/
 export async function buildTarget(courseId, input) {
     if (input === null) return {target: null};
     if (typeof input !== 'object' || Array.isArray(input)) return {error: 'Invalid target'};
