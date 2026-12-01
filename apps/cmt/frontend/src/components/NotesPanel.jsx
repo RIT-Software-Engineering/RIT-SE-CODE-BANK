@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button } from 'react-bootstrap'
 import { CMTJsonFetch } from '../utils/api.js'
 import { NOTIFICATIONS_CHANGED, notifyListChanged } from './PendingNotification.jsx';
-import { useNoteTargets } from './noteTargets.js';
+import { isRemoved, jumpToTarget, liveLabel, useNoteTargets } from './noteTargets.js';
 import { NoteTargetPicker } from './NoteTargetPicker.jsx';
 
 // using ET as the default for now. consider localization needs later
@@ -33,7 +33,7 @@ export function NotesPanel({ courseId }) {
     const [missingDue, setMissingDue] = useState(false);
     const [target, setTarget] = useState(null);
     const [draftTarget, setDraftTarget] = useState(null);
-    const {targets, reload: reloadTargets} = useNoteTargets(courseId);
+    const {targets, loaded, reload: reloadTargets} = useNoteTargets(courseId);
 
     useEffect(() => {
         const timer = setInterval(() => setSeconds(prevSec => prevSec + 1), 60000);
@@ -232,6 +232,17 @@ export function NotesPanel({ courseId }) {
                                             Due: {formatDue(note.dueAt)}
                                         </div>
                                     )}
+                                    {note.target && editingId !== note.id && (() => {
+                                        const removed = isRemoved(note.target, targets, loaded);
+                                        return (
+                                            <button type="button" disabled={removed} title={removed ? 'This item no longer exists' : 'Show it on the page'}
+                                                className={`mb-1 inline-block max-w-full truncate align-top rounded-full border px-2 text-xs ${removed ? 'text-gray-400 line-through' : 'text-blue-700 hover:bg-blue-50'}`}
+                                                onClick={() => jumpToTarget(note.target, targets)}
+                                            >
+                                                {liveLabel(note.target, targets)}{removed ? ' (removed)' : ''}
+                                            </button>
+                                        );
+                                    })()}
                                     {editingId === note.id ? (
                                         <div>
                                             <textarea className="mb-1 w-full rounded border p-1" rows={3} maxLength={2000}
