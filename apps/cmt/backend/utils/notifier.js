@@ -3,7 +3,7 @@ import {PrismaClient} from '../prisma/generated/client/index.js'
 import {workflowsFetch} from '../../shared-utilities/cmtFetch.js';
 import courseNow from './courseClock.js';
 import { actionCodeForEvent, eventsForCode, getActionState, isStarted } from './courseExecution.js';
-import { getCtaFor } from './notificationLinks.js';
+import { withCta } from './notificationLinks.js';
 
 const prisma = new PrismaClient();
 const DEFAULT_RECIPIENTS = ['student1@rit.edu', 'student2@rit.edu'];
@@ -274,8 +274,7 @@ export async function deliverNotification(notif, userId, course){
         ? {...notif.context, note: notif.note} : notif.note 
         ? {note: notif.note} : undefined;
     
-    const cta = getCtaFor(notif);
-    const context = cta ? {...baseContext, cta} : baseContext;
+    const context = withCta(baseContext, notif);
 
     function toRecipient(entry, userId){
         const recipient = typeof entry === 'string' ? {email: entry} : entry;

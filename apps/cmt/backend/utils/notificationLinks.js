@@ -23,18 +23,28 @@ const CTA_DESTINATIONS = {
 
 function cmtSiteUrl(path){
     const frontendPort = Number(process.env.PORT) || 3010;
-    const baseUrl = (process.env.FRONTEND_URL || process.env.BASE_URL || `http://localhost:${frontendPort}`).replace(/\/$/, '');
+    const baseUrl = (process.env.FRONTEND_URL || process.env.BASE_URL || `http://localhost:${frontendPort}`).replace(/\/+$/, '');
     return `${baseUrl}/cmt/${path.replace(/^\/+/, '')}`;
 }
 
+export function withCta(baseContext, notif){
+    const cta = getCtaFor(notif);
+    return cta ? {...baseContext, cta} : baseContext;
+}
+
 export function getCtaFor(notif){
-    const destination = CTA_DESTINATIONS[notif.event];
+    const destination = CTA_DESTINATIONS[notif?.event];
 
     if (!destination || !notif.courseId){
         return undefined;
     }
-    return {
-        url: cmtSiteUrl(destination.page(notif.courseId)),
-        label: destination.label
+
+    const url = cmtSiteUrl(destination.page(notif.courseId));
+
+    if (!/^https?:\/\//.test(url)) {
+        console.warn(`Skipping link: BASE_URL must start with http:// or https:// (got: ${url})`);
+        return undefined;
     }
+
+    return {url: url, label: destination.label}
 }
