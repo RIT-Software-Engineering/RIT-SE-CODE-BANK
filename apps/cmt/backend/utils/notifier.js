@@ -8,7 +8,7 @@ const prisma = new PrismaClient();
 const DEFAULT_RECIPIENTS = ['student1@rit.edu', 'student2@rit.edu'];
 const SEND_BEFORE_START = ['note_reminder'];
 
-function sendIf(started, event){
+export function sendIf(started, event){
     return started || SEND_BEFORE_START.includes(event);
 }
 

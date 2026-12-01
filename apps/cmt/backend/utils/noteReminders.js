@@ -1,8 +1,28 @@
 import { PrismaClient } from '../prisma/generated/client/index.js';
-import { campusInstant } from './courseClock.js';
+import courseNow, { campusInstant } from './courseClock.js';
 import { addNotification, courseLabel, deleteNotification, updateNotification, validateSendDate } from './notifier.js';
 
 const prisma = new PrismaClient();
+
+const DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+
+function isRealDateTime(dueAt) {
+    const [day, time] = dueAt.split('T');
+    const [hour, minute] = time.split(':').map(Number);
+    if (hour > 23 || minute > 59) return false;
+
+    const parsed = new Date(`${day}T00:00:00Z`);
+    return parsed.toISOString().slice(0, 10) === day;
+}
+
+export function validateDueAt(dueAt, existingDueAt = null) {
+    if (dueAt == null) return null;
+    if (typeof dueAt !== 'string' || !DUE_DATE_PATTERN.test(dueAt) || !isRealDateTime(dueAt)) {
+        return 'Invalid due date format';
+    }
+    if (dueAt !== existingDueAt && dueToInstant(dueAt) < courseNow()) return 'Due date cannot be in the past';
+    return null;
+}
 
 export function dueToInstant(dueAt) {
     const [day, time] = dueAt.split('T');
@@ -17,7 +37,7 @@ function findRow(courseId, noteId) {
     });
 }
 
-function buildReminderContext(course, note, whenToSend){
+export function buildReminderContext(course, note, whenToSend){
     const courseName = courseLabel(course);
     const oneLine = note.text.replace(/\s+/g, ' ').trim();
     const chars = Array.from(oneLine);
