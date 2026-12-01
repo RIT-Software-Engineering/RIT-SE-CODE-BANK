@@ -146,6 +146,7 @@ function ApplicationPage() {
                 `${process.env.NEXT_PUBLIC_API_URL}/api/users/${user_id}`
             );
             if (userCheckResponse.status === 404) {
+                console.log("user not found");
                 setErrors({ _form: "You are not registered in our system. Please contact the SE Department." });
                 return;
             }
@@ -155,14 +156,18 @@ function ApplicationPage() {
             }
             const userCheckData = await userCheckResponse.json();
             if (userCheckData?.type !== "prospect") {
-                setErrors({ _form: "You are not eligible to submit an application. Please contact the SE Department." });
+                console.log("user not prospect");
+                setErrors({ _form: "You have not filled out an interest form yet. Please fill out an interest form and complete an application once it is accepted." });
                 return;
             }
 
-            const filteredInterestForms = interestForms.filter((form) => form.ritEmail === user.email);
+            // const filteredInterestForms = interestForms.filter((form) => form.ritEmail === user.email);
+            //Changed from user.email to formValues.ritEmail so it's based on the email given rather than the user logged in
+            const filteredInterestForms = interestForms.filter((form) => form.ritEmail === formValues.ritEmail);
             const acceptedInterestForms = filteredInterestForms.filter((form) => form.status === "ACCEPTED");
             if (acceptedInterestForms.length === 0) {
-                setErrors({ _form: "You are not eligible to submit an application. Please contact the SE Department." });
+                console.log("user does not have an accepted interest form");
+                setErrors({ _form: "Your interest form has not been accepted by an Academic Advisor. Please contact the SE Department." });
                 return;
             }
 
