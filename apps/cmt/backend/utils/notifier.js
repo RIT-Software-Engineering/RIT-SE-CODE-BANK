@@ -282,14 +282,14 @@ export async function deliverNotification(notif, userId, course){
 
     function toRecipient(entry, userId){
         const recipient = typeof entry === 'string' ? {email: entry} : entry;
-        return {...recipient, uid: recipient.uid ?? recipient.email?.split('@')[0] ?? userId};
+        return {...recipient, uid: recipient.uid ?? recipient.email?.split('@')[0] ?? userId, role: recipient.role ?? 'student'};
     }
 
     for (const entry of notif.recipients){
         const recipient = toRecipient(entry, userId);
         const delivery = await prisma.notificationRecipient.upsert({
             where: {notificationId_userId: {notificationId: notif.id, userId: recipient.uid}},
-            create: {notificationId: notif.id, userId: recipient.uid, role: 'student'},
+            create: {notificationId: notif.id, userId: recipient.uid, role: recipient.role ?? 'student'},
             update: {},
         });
 
@@ -299,7 +299,7 @@ export async function deliverNotification(notif, userId, course){
             await dispatchTemplated(recipient.uid, {
                 event: notif.event,
                 context, 
-                role: 'student',
+                role: recipient.role,
                 subject: notif.context?.subject,
                 userEmail: recipient.email
             });

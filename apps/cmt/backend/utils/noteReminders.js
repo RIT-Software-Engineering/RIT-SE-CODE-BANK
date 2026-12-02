@@ -74,7 +74,7 @@ export async function approveReminder(course, user, note) {
         event: 'note_reminder',
         triggerId: null,
         context: context,
-        recipients: [{email: professor.email, uid: user.uid}],
+        recipients: [{email: professor.email, uid: user.uid, role: 'professor'}],
         sendAt: check.whenToSend,
     });
     return {ok: true};
