@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { API_BASE, AUTH_BASE } from "../utils/api.js";
+import { API_BASE } from "../utils/api.js";
 import { logout } from "../utils/auth.js";
 import { homeForUser } from "../utils/roles.js";
 
@@ -14,7 +14,7 @@ export function AuthProvider({children}) {
         request.current = controller;
         setSession(current => current.user ? current : {user: null, status: "loading"});
         try {
-            const response = await fetch(`${AUTH_BASE.replace(/\/$/, "")}/me`, {
+            const response = await fetch(`${API_BASE.replace(/\/$/, "")}/auth/me`, {
                 credentials: "include", cache: "no-store", signal: controller.signal
             });
             if (controller.signal.aborted) return;

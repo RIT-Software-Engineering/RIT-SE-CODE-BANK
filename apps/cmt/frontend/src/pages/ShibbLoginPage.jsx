@@ -39,7 +39,7 @@ export default function ShibbLoginPage() {
         }
 
         const dbRes = await fetch(
-          `${API_BASE}/users/${encodeURIComponent(cookieUser.id)}`
+          `${API_BASE}/auth/me`
         );
 
         if (dbRes.status === 404) {
@@ -55,7 +55,7 @@ export default function ShibbLoginPage() {
           return;
         }
 
-        navigate(homeForUser(cookieUser.id));
+        navigate(homeForUser(dbRes.));
       } catch (err) {
         console.error("Auth check error:", err);
         setError("An error occurred during authentication");
