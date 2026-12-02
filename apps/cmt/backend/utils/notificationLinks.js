@@ -18,6 +18,10 @@ const CTA_DESTINATIONS = {
     course_started: {
         label: 'View course',
         page: courseId => `courses/${courseId}`
+    },
+    note_reminder: {
+        label: 'View notes',
+        page: courseId => `courses/${courseId}#notes`
     }
 };
 

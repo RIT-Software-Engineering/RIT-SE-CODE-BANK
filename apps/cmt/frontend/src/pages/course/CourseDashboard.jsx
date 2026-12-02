@@ -156,7 +156,11 @@ export function CourseDashboard() {
                             </div>
                         </CourseSections>
                     </div>
-                    {!course?.isTemplate && execState != null && <NotesPanel courseId={course.id} />}
+                    {!course?.isTemplate && execState != null && (
+                        <div id="notes">
+                            <NotesPanel courseId={course.id} />
+                        </div>
+                    )}
                 </div>
             }
         </>
