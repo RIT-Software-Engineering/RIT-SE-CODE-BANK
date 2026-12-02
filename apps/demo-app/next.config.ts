@@ -6,7 +6,10 @@ const nextConfig: NextConfig = {
   /* config options here */
   basePath: '/demo',
   assetPrefix: '/demo',
-  transpilePackages: ["@rit/teambuilding-components"],
+  transpilePackages: [
+    "@rit/teambuilding-components",
+    "@rit/peereval-components",
+  ],
   experimental: {
     agentFeedback: true,
   },
