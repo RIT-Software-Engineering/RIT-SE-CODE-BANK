@@ -1,9 +1,9 @@
 import express from 'express'
 import { PrismaClient } from '../prisma/generated/client/index.js';
 import { createNote, editNote, listNotes, setNoteStatus } from '../utils/notes.js';
+import { approveReminder, cancelReminder, validateDueAt, reminderStatuses, updateReminder } from '../utils/noteReminders.js';
 
 const MAX_NOTE_LENGTH = 2000;
-const DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
 const router = express.Router();
 export default router;
@@ -29,8 +29,14 @@ async function requireCourse(req, res) {
         return null;
     }
 
+    const id = Number.parseInt(courseId, 10);
+    if (!Number.isInteger(id)) {
+        res.status(400).json({error: "Invalid course ID"});
+        return null;
+    }
+
     const course = await prisma.course.findFirst({
-        where: { id: parseInt(courseId), professorId: user.uid},
+        where: { id: id, professorId: user.uid},
     });
 
     if (!course) {
@@ -56,8 +62,14 @@ router.get('/course/:courseId', async (req, res) => {
     const { course, user } = result;
 
     const notes = await listNotes(course.execWorkflowStateId, user.uid, archive === '1');
+    const statuses = await reminderStatuses(course.id);
 
-    res.json({ notes });
+    res.json({
+        notes: notes.map(note => ({
+            ...note,
+            reminderStatus: statuses[note.id] && statuses[note.id] !== 'CANCELLED' ? statuses[note.id] : null,
+        })),
+    });
 });
 
 /**
@@ -78,13 +90,52 @@ router.post('/course/:courseId', async (req, res) => {
         return res.status(400).json({error: "Text for note is too long"});
     }
 
-    if (dueAt != null && !DUE_DATE_PATTERN.test(dueAt)) {
-        return res.status(400).json({error: "Invalid due date format"});
+    const dueError = validateDueAt(dueAt);
+    if (dueError){
+        return res.status(400).json({error: dueError});
     }
 
     const note = await createNote(course, user.uid, text, dueAt ?? null);
 
     res.status(201).json({note});
+});
+
+async function findMyNote(course, user, stateId) {
+    const notes = await listNotes(course.execWorkflowStateId, user.uid, true);
+    return notes.find(note => note.id === stateId) ?? null;
+}
+
+/**
+ * POST api/cmt/course/:courseId/:stateId/approve
+ * Approve a reminder for a note
+ */
+router.post('/course/:courseId/:stateId/approve', async (req, res) => {
+    const result = await requireCourse(req, res);
+    if (!result) return;
+    const { course, user } = result;
+
+    const note = await findMyNote(course, user, req.params.stateId);
+    if (!note) return res.status(404).json({error: "Note not found"});
+
+    const outcome = await approveReminder(course, user, note);
+    if (outcome.error) return res.status(400).json({error: outcome.error});
+    res.json({ approved: true });
+});
+
+/**
+ * POST api/cmt/course/:courseId/:stateId/unapprove
+ * Unapprove a reminder for a note
+ */
+router.post('/course/:courseId/:stateId/unapprove', async (req, res) => {
+    const result = await requireCourse(req, res);
+    if (!result) return;
+    const { course, user } = result;
+
+    const note = await findMyNote(course, user, req.params.stateId);
+    if (!note) return res.status(404).json({error: "Note not found"});
+
+    await cancelReminder(course.id, note.id);
+    res.json({ approved: false });
 });
 
 /**
@@ -107,6 +158,11 @@ router.patch('/course/:courseId/:stateId', async (req, res) => {
     if (!note) {
         return res.status(404).json({error: "Note not found"});
     }
+
+    if (status !== 'open') {
+        await cancelReminder(course.id, note.id);
+    }
+
     res.json({ note });
 })
 
@@ -130,12 +186,23 @@ router.put('/course/:courseId/:stateId', async (req, res) => {
         if (!cleanText) return res.status(400).json({error: "Missing text for note"});
         if (cleanText.length > MAX_NOTE_LENGTH) return res.status(400).json({error: "Text for note is too long"});
     }
-    
-    if (dueAt != null && !DUE_DATE_PATTERN.test(dueAt)) {
-        return res.status(400).json({error: "Invalid due date format"});
+
+    if (dueAt != null) {
+        const existing = await findMyNote(course, user, req.params.stateId);
+
+        if (!existing){
+            return res.status(404).json({error: "Note not found"});
+        }
+
+        const dueError = validateDueAt(dueAt, existing.dueAt);
+        if (dueError){
+            return res.status(400).json({error: dueError});
+        }
     }
 
     const note = await editNote(course.execWorkflowStateId, user.uid, req.params.stateId, {text: cleanText, dueAt});
     if (!note) return res.status(404).json({error: "Note not found"});
+
+    await updateReminder(course, note);
     res.json({ note });
 });

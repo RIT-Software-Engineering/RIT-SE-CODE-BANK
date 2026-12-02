@@ -6,6 +6,12 @@ import { actionCodeForEvent, eventsForCode, getActionState, isStarted } from './
 
 const prisma = new PrismaClient();
 const DEFAULT_RECIPIENTS = ['student1@rit.edu', 'student2@rit.edu'];
+const SEND_BEFORE_START = ['note_reminder'];
+
+export function sendIf(started, event){
+    return started || SEND_BEFORE_START.includes(event);
+}
+
 /**
  * Creates a new notification field in the database
  * 
@@ -112,13 +118,14 @@ export async function scheduleHolidayReminders(course){
 
 export async function sendNow(user, course, details){
     const started = await hasStarted(course);
+    const isSendable = sendIf(started, details.event);
     const notifRow = await addNotification(course.id, {
         ...details,
         sendAt: courseNow(),
-        status: started ? 'PROCESSING' : 'SCHEDULED'
+        status: isSendable ? 'PROCESSING' : 'SCHEDULED'
     });
 
-    if (!started) return false;
+    if (!isSendable) return false;
 
     const result = await deliverNotification(notifRow, user.uid, course);
     return result.status === 'SENT';
@@ -370,9 +377,9 @@ export async function findDueNotifications(courseId, now=courseNow()){
 export async function sendDueNotifications(userId, courseId, now=courseNow()){
     courseId = parseInt(courseId);
     const course = await prisma.course.findUnique({where: {id: courseId}})
-    if (!course || !await hasStarted(course)) return [];
-
-    const notifs = await findDueNotifications(courseId, now);
+    if (!course) return [];
+    const started = await hasStarted(course);
+    const notifs = (await findDueNotifications(courseId, now)).filter(notif => sendIf(started, notif.event));
     
     const notifStatuses = [];
     for (const notif of notifs){
