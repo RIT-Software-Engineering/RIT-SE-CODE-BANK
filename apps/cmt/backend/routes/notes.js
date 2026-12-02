@@ -1,7 +1,7 @@
 import express from 'express'
 import { PrismaClient } from '../prisma/generated/client/index.js';
 import { createNote, editNote, listNotes, setNoteStatus } from '../utils/notes.js';
-import { approveReminder, cancelReminder, validateDueDate, reminderStatuses, updateReminder } from '../utils/noteReminders.js';
+import { approveReminder, cancelReminder, validateDueAt, reminderStatuses, updateReminder } from '../utils/noteReminders.js';
 
 const MAX_NOTE_LENGTH = 2000;
 
@@ -90,7 +90,7 @@ router.post('/course/:courseId', async (req, res) => {
         return res.status(400).json({error: "Text for note is too long"});
     }
 
-    const dueError = validateDueDate(dueAt);
+    const dueError = validateDueAt(dueAt);
     if (dueError){
         return res.status(400).json({error: dueError});
     }
@@ -194,7 +194,7 @@ router.put('/course/:courseId/:stateId', async (req, res) => {
             return res.status(404).json({error: "Note not found"});
         }
 
-        const dueError = validateDueDate(dueAt, existing.dueAt);
+        const dueError = validateDueAt(dueAt, existing.dueAt);
         if (dueError){
             return res.status(400).json({error: dueError});
         }

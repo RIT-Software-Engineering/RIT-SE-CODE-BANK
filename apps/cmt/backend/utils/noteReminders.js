@@ -12,7 +12,13 @@ function isRealDateTime(dueAt) {
     if (hour > 23 || minute > 59) return false;
 
     const parsed = new Date(`${day}T00:00:00Z`);
-    return parsed.toISOString().slice(0, 10) === day;
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day;
+}
+
+export function dueToInstant(dueAt) {
+    const [day, time] = dueAt.split('T');
+    const [hour, minute] = time.split(':').map(Number);
+    return new Date(campusInstant(day, hour).getTime() + minute * 60_000);
 }
 
 export function validateDueAt(dueAt, existingDueAt = null) {
@@ -22,12 +28,6 @@ export function validateDueAt(dueAt, existingDueAt = null) {
     }
     if (dueAt !== existingDueAt && dueToInstant(dueAt) < courseNow()) return 'Due date cannot be in the past';
     return null;
-}
-
-export function dueToInstant(dueAt) {
-    const [day, time] = dueAt.split('T');
-    const [hour, minute] = time.split(':').map(Number);
-    return new Date(campusInstant(day, hour).getTime() + minute * 60_000);
 }
 
 function findRow(courseId, noteId) {
