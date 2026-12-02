@@ -1,14 +1,11 @@
 import express from 'express'
 import { PrismaClient } from '../prisma/generated/client/index.js';
 import { createNote, editNote, listNotes, setNoteStatus } from '../utils/notes.js';
-import { approveReminder, cancelReminder, dueToInstant, reminderStatuses, updateReminder } from '../utils/noteReminders.js';
+import { approveReminder, cancelReminder, validateDueAt, reminderStatuses, updateReminder } from '../utils/noteReminders.js';
 import courseNow from '../utils/courseClock.js';
 import { buildTarget } from '../utils/noteTargets.js';
 
 const MAX_NOTE_LENGTH = 2000;
-const DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
-const isPast = dueAt => dueToInstant(dueAt) < courseNow();
-const PAST_ERROR = "Due date cannot be in the past";
 
 const router = express.Router();
 export default router;
@@ -34,8 +31,14 @@ async function requireCourse(req, res) {
         return null;
     }
 
+    const id = Number.parseInt(courseId, 10);
+    if (!Number.isInteger(id)) {
+        res.status(400).json({error: "Invalid course ID"});
+        return null;
+    }
+
     const course = await prisma.course.findFirst({
-        where: { id: parseInt(courseId), professorId: user.uid},
+        where: { id: id, professorId: user.uid},
     });
 
     if (!course) {
@@ -89,11 +92,9 @@ router.post('/course/:courseId', async (req, res) => {
         return res.status(400).json({error: "Text for note is too long"});
     }
 
-    if (dueAt != null && !DUE_DATE_PATTERN.test(dueAt)) {
-        return res.status(400).json({error: "Invalid due date format"});
-    }
-    if (dueAt && isPast(dueAt)){
-        return res.status(400).json({error: PAST_ERROR});
+    const dueError = validateDueAt(dueAt);
+    if (dueError){
+        return res.status(400).json({error: dueError});
     }
 
     let target = null;
@@ -196,18 +197,17 @@ router.put('/course/:courseId/:stateId', async (req, res) => {
         if (!cleanText) return res.status(400).json({error: "Missing text for note"});
         if (cleanText.length > MAX_NOTE_LENGTH) return res.status(400).json({error: "Text for note is too long"});
     }
-    
-    if (dueAt != null && !DUE_DATE_PATTERN.test(dueAt)) {
-        return res.status(400).json({error: "Invalid due date format"});
-    }
+
     if (dueAt != null) {
         const existing = await findMyNote(course, user, req.params.stateId);
 
         if (!existing){
             return res.status(404).json({error: "Note not found"});
         }
-        if (dueAt !== existing.dueAt && isPast(dueAt)){
-            return res.status(400).json({error: PAST_ERROR});
+
+        const dueError = validateDueAt(dueAt, existing.dueAt);
+        if (dueError){
+            return res.status(400).json({error: dueError});
         }
     }
 

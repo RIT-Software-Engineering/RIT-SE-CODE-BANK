@@ -19,7 +19,7 @@ function metaOf(child, key){
     return row ? JSON.parse(row.value) : null;
 }
 
-function toNote(child){
+export function toNote(child){
     const status = child.stateType === 'completed' ? 'done' : child.stateType === 'hidden' ? 'archived' : 'open';
     
     return {
