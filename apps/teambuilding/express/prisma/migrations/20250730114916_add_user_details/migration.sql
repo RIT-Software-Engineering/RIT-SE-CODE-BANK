@@ -5,7 +5,7 @@
 
 */
 -- AlterTable
-ALTER TABLE `user` ADD COLUMN `email` VARCHAR(191) NULL,
+ALTER TABLE `User` ADD COLUMN `email` VARCHAR(191) NULL,
     ADD COLUMN `firstName` VARCHAR(191) NULL,
     ADD COLUMN `lastName` VARCHAR(191) NULL;
 
