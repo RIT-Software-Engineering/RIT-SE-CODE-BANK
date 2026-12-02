@@ -62,18 +62,16 @@ export default function CourseWebsitePage() {
 
     courseRows.forEach((row) => {
       const weekIndex = getWeekIndexForGivenDate(row.date, new Date(selectedCourseObj.startDate));
-      // uncomment if there is a holiday tht spans multiple weeks
-      // if (row.type === "holiday"){
-      //   const endIndex = row.endDate ? getWeekIndexForGivenDate(row.endDate, new Date(selectedCourseObj.startDate)) : weekIndex;
-        // for (let i = weekIndex; i <= endIndex; i++) {
-        //   if (!courseWeeks.has(i)) courseWeeks.set(i, []);
-        //   courseWeeks.get(i).push(row);
-        // }
-      // } else{
-        if (!courseWeeks.has(weekIndex)) courseWeeks.set(weekIndex, []);
-        courseWeeks.get(weekIndex).push(row);
-      // }
-    })
+      if (!courseWeeks.has(weekIndex)) courseWeeks.set(weekIndex, []);
+      courseWeeks.get(weekIndex).push(row);
+    });
+
+    const lastWeek = Math.max(...courseWeeks.keys());
+    for (let i = 0; i <= lastWeek; i++){
+      if (!courseWeeks.has(i)){
+        courseWeeks.set(i, []);
+      }
+    }
 
     return [...courseWeeks.entries()].sort((a, b) => a[0] - b[0]);
   }, [sessions, holidays, selectedCourseObj])
@@ -87,7 +85,7 @@ export default function CourseWebsitePage() {
       rows = await Promise.all(
         weeks
           .map((week) =>
-            generateWeekRowHTML(week, visibleColumns, showBlockColumn)
+            generateWeekRowHTML(week, visibleColumns, showBlockColumn, course.startDate)
           )
       );
     else
@@ -468,11 +466,11 @@ export default function CourseWebsitePage() {
                 ));
               }) : 
 
-              (weeks? weeks.flatMap(([, items], index) => {
+              (weeks? weeks.flatMap(([weekIndex, items], index) => {
                 const week = items.filter(item => item.type === "session").map(item => item.data);
                 const weekHolidays = items.filter(item => item.type === "holiday").map(item => item.data);
                 const canceledSessions = week.filter(session => session?.canceled);
-
+                const [weekStart, weekEnd] = formatWeekRange(new Date(selectedCourseObj.startDate), weekIndex);
                 const scheduleRows = week.flatMap(session =>
                   getSessionScheduleRows(session).map(row => ({
                     ...row,
@@ -482,10 +480,10 @@ export default function CourseWebsitePage() {
 
                 const weekCell = (
                   <td className = "border border-blue-300 p-3 text-center" rowSpan={Math.max(scheduleRows.length, 1) + (weekHolidays.length > 0? 1 : 0)}>
-                    <p className="font-semibold">{index+1}</p>
+                    <p className="font-semibold">{weekIndex + 1}</p>
                     <small>
-                      <span>{week[0]?.date ?? "TBD"} -</span>
-                      <p>{week[week.length-1]?.date ?? "TBD"}</p>
+                      <span>{weekStart} - </span>
+                      <p>{weekEnd}</p>
                     </small>
                     {canceledSessions.map(session =>
                       <p key={session.id} className="font-semibold text-red-800">
@@ -562,15 +560,33 @@ const MATERIAL_COLUMNS = [
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-function getWeekIndexForGivenDate(date, startDate){
-  const days = Math.floor((date - startDate)/MS_PER_DAY);
-  return Math.floor(days/7);
+function getMondayOf(dateString){
+  const date = new Date(dateString);
+  const day = date.getUTCDay();
+  const daysSinceMonday = (day + 6) % 7;
+  const diff = date.getUTCDate() - daysSinceMonday;
+
+  date.setUTCDate(diff);
+  return date;
 }
 
+function getWeekIndexForGivenDate(date, startDate){
+  const diffInMs = getMondayOf(date).getTime() - getMondayOf(startDate).getTime();
+  const weeks = Math.round(diffInMs/(7*MS_PER_DAY));
+  return Math.max(weeks, 0);
+}
+
+function formatWeekRange(startDate, weekIndex){
+  const mon = getMondayOf(startDate);
+  mon.setUTCDate(mon.getUTCDate() + weekIndex * 7);
+  const fri = new Date(mon);
+  fri.setUTCDate(mon.getUTCDate() + 4);
+  
+  return [mon.toISOString().split('T')[0], fri.toISOString().split('T')[0]];
+}
 
 // combines sessions and holidays into a single array so they can both be displayed on the course website.
 function combineSessionsAndHolidays(sessions, holidays){
-  // 'type' will be used to determine how they're rendered in generateCourseHTML
   return [
     ...sessions.map(session => ({type: 'session', date: new Date (session.date), data: session})),
     // note: if we later need to show holiday dates as separate rows instead of one row per holiday, do map => flatMap and make it an array for each holiday
@@ -622,8 +638,9 @@ async function generateHolidayRowHTML(holiday, holidayWidth) {
   `
 }
 
-async function generateWeekRowHTML(weekItem, visibleColumns, showBlockColumn) {
+async function generateWeekRowHTML(weekItem, visibleColumns, showBlockColumn, courseStart) {
   const weekIndex = weekItem[0];
+  const [weekStart, weekEnd] = formatWeekRange(new Date(courseStart), weekIndex);
   const week = weekItem[1].filter(row => row.type === "session").map(row => row.data);
   const weekHolidays = weekItem[1].filter(row => row.type === "holiday").map(row => row.data);
   const canceledSessions = week.filter(session => session?.canceled);
@@ -642,8 +659,8 @@ async function generateWeekRowHTML(weekItem, visibleColumns, showBlockColumn) {
     <td rowspan="${spanCount}">
       <p><strong>${weekIndex+1}</strong></p>
       <small>
-        <span>${week[0]?.date ?? "TBD"} - </span>
-        <p>${week[week.length-1]?.date ?? "TBD"}</p>
+        <span>${weekStart} - </span>
+        <p>${weekEnd}</p>
       </small>
       ${canceledSessions.map(session =>
         `<p class="canceled-label">Session ${session.sessionNum}: Canceled - No class</p>`

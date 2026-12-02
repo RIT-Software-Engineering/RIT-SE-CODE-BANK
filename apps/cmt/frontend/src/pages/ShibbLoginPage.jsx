@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { API_BASE, AUTH_BASE } from "../utils/api.js";
 import { getUserFromCookie } from "../utils/auth.js";
 import {
@@ -9,10 +9,12 @@ import {
   CircularProgress,
   Alert,
 } from "@mui/material";
+import { homeForUser } from "../utils/roles.js";
 
 export default function ShibbLoginPage() {
   const navigate = useNavigate();
   const [error, setError] = useState(null);
+  const location = useLocation();
 
   useEffect(() => {
     const checkAuth = async () => {
@@ -28,6 +30,7 @@ export default function ShibbLoginPage() {
           );
 
           if (!authRes.ok) {
+            window.location.assign(`${AUTH_BASE}?returnTo=${encodeURIComponent(location.pathname)}`)
             return;
           }
 
@@ -52,7 +55,7 @@ export default function ShibbLoginPage() {
           return;
         }
 
-        navigate("/dashboard");
+        navigate(homeForUser(cookieUser.id));
       } catch (err) {
         console.error("Auth check error:", err);
         setError("An error occurred during authentication");
@@ -75,7 +78,6 @@ export default function ShibbLoginPage() {
       </Box>
     );
   }
-
   return (
     <Box
       display="flex"

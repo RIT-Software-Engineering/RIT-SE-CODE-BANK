@@ -15,7 +15,7 @@ export function formatTime(sendAt){
     });
 }
 
-export function PendingNotifications({courseId}){
+export function PendingNotifications({courseId, started}){
     const [rows, setRows] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(null);
@@ -56,7 +56,7 @@ export function PendingNotifications({courseId}){
             setActionError(extractUserFacingError(error));
         } finally{
             setBusyId(null);
-            load();
+            notifyListChanged();
         }
     }
 
@@ -81,10 +81,17 @@ export function PendingNotifications({courseId}){
                         const overdue = !failed && new Date(row.sendAt).getTime() < now;
                         return (
                             <tr key={row.id}>
-                                <td>{row.context?.subject ?? row.event}</td>
+                                <td>
+                                    {row.event === 'note_reminder' 
+                                        ? <div className="truncate" style={{maxWidth: '40ch'}} title={row.context?.noteText}>Reminder: {row.context?.noteText}</div>
+                                        : (row.context?.subject ?? row.event)
+                                    }
+                                </td>
                                 <td>
                                     {formatTime(row.sendAt)}
-                                    {overdue && <div className="text-sm text-gray-500">overdue, sending shortly</div>}
+                                    {overdue && <div className="text-sm text-gray-500">
+                                        {started || row.event === 'note_reminder' ? 'overdue, sending shortly' : 'waiting for the course to start'}
+                                    </div>}
                                 </td>
                                 <td>
                                     <Badge bg={failed ? 'danger' : 'secondary'}>
@@ -110,5 +117,4 @@ export function PendingNotifications({courseId}){
             </Table>
         </section>
     )
-
 }
