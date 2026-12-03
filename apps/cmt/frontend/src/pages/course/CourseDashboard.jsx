@@ -1,7 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
 import { startTransition, useCallback, useEffect, useMemo, useState } from 'react'
 import { Button } from 'react-bootstrap'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { ResourceManager } from '../../components/resources/ResourceManager.jsx'
 import { CMTWorkflow } from '../../components/workflows/workflow.jsx'
 import { CMTFormFetch, CMTJsonFetch } from '../../utils/api.js'
@@ -20,6 +20,7 @@ import TeachingStaff from './TeachingStaff.jsx'
 
 export function CourseDashboard() {
     const { id } = useParams()
+    const {hash} = useLocation()
     const navigate = useNavigate();
 
     const [course, setCourse] = useState(null)
@@ -32,6 +33,8 @@ export function CourseDashboard() {
     const [execWorkflow, setExecWorkflow] = useState(null);
     const [execActionsWithContexts, setExecActionsWithContexts] = useState([]);
     const [started, setStarted] = useState(false);
+
+    const loaded = course !== null
 
     const update = useCallback(async () => 
         CMTJsonFetch('GET', `course/${id}`).then(async json => {
@@ -49,6 +52,11 @@ export function CourseDashboard() {
         [id]
     )
     useEffect(() => void update(), [id, update]);
+
+    useEffect(() => {
+        if (!hash || !loaded) return;
+        document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
+    }, [hash, loaded])
 
     async function startCourse(){
         CMTJsonFetch('PUT', `course/${id}/start`)
@@ -108,8 +116,10 @@ export function CourseDashboard() {
                             </div>
                             
                             <div className="h-10"></div>
-                            <ResourceManager  key={course.id} courseId={course.id} />
-                            {!course?.isTemplate && execState != null && (
+                            <div id="materials">
+                                <ResourceManager  key={course.id} courseId={course.id} />
+                            </div>
+                            {started && !course?.isTemplate && (
                                 <>
                                     <PendingNotifications courseId={course.id} started={started} />
                                 </>
@@ -146,7 +156,11 @@ export function CourseDashboard() {
                             </div>
                         </CourseSections>
                     </div>
-                    {!course?.isTemplate && execState != null && <NotesPanel courseId={course.id} />}
+                    {!course?.isTemplate && execState != null && (
+                        <div id="notes">
+                            <NotesPanel courseId={course.id} />
+                        </div>
+                    )}
                 </div>
             }
         </>
