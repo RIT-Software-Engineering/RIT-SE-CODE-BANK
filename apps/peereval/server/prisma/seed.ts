@@ -21,6 +21,9 @@ async function main() {
         { name: "Ivan", email: "ivan@rit.edu" },
         { name: "Julia", email: "julia@rit.edu" },
         { name: "Zebra", email: "zebra@rit.edu" },
+        { name: "Nate", email: "nas2038@rit.edu" },
+        { name: "Owen", email: "onl3281@rit.edu" },
+        { name: "Isaac", email: "ib1808@rit.edu" },
     ];
 
     const users = await Promise.all(
@@ -44,6 +47,9 @@ async function main() {
         ivan,
         julia,
         zebra,
+        nate,
+        owen,
+        isaac,
     ] = users;
 
     // ----------------------------------------------------

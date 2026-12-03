@@ -33,7 +33,13 @@ app.use("/assessments", assessmentRoutes);
 app.use("/forms", formRoutes);
 app.use("/journals", journalRoutes);
 app.use("/notifications", notificationRoutes);
-startAssessmentReminderScheduler();
+
+if (process.env.ENABLE_ASSESSMENT_REMINDER_SCHEDULER === "true") {
+    startAssessmentReminderScheduler();
+} else {
+    console.log("[assessment-reminders] Scheduler disabled by configurationn.");
+}
+
 app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
 });
