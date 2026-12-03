@@ -13,10 +13,13 @@ const app = express();
 const PORT = process.env.PORT || 3006;
 
 app.use(express.json());
+
+const CORS_ORIGIN =
+    process.env.CORS_ORIGIN || "http://localhost:3000"; // Default to localhost if not set
 // Allow requests from frontend
 app.use(
     cors({
-        origin: "http://localhost:3000",
+        origin: CORS_ORIGIN,
         credentials: true, // if you send cookies or auth headers
     })
 );

@@ -25,6 +25,7 @@ replay_pid*
 
 # vs code individual workspace settings
 .env
+.env.peereval
 *.code-workspace
 *.vscode
 

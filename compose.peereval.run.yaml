@@ -1,0 +1,65 @@
+name: peereval
+
+services:
+  database:
+    image: mariadb:11
+    container_name: peereval-mariadb
+    environment:
+      MARIADB_DATABASE: ${PEEREVAL_DB_NAME:-peereval}
+      MARIADB_USER: ${PEEREVAL_DB_USER:?Set PEEREVAL_DB_USER}
+      MARIADB_PASSWORD: ${PEEREVAL_DB_PASSWORD:?Set PEEREVAL_DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${PEEREVAL_DB_ROOT_PASSWORD:?Set PEEREVAL_DB_ROOT_PASSWORD}
+    volumes:
+      - peereval_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - peereval
+    restart: unless-stopped
+
+  backend:
+    image: peereval-backend:${TAG:-staging}
+    container_name: peereval-backend
+    environment:
+      PORT: "3006"
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:7003}
+      DATABASE_URL: "mysql://${PEEREVAL_DB_USER}:${PEEREVAL_DB_PASSWORD}@database:3306/${PEEREVAL_DB_NAME:-peereval}"
+      NOTIFICATION_SERVICE_URL: "http://notify:4001"
+      NOTIFICATION_API_EXTENSION: "/notifications"
+      NOTIFICATION_CLIENT_APP_ID: "peer-eval"
+    ports:
+      - "127.0.0.1:7004:3006"
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - peereval
+      - notification-service
+    restart: unless-stopped
+
+  frontend:
+    image: peereval-frontend:${TAG:-staging}
+    container_name: peereval-frontend
+    ports:
+      - "127.0.0.1:7003:3000"
+    depends_on:
+      - backend
+    networks:
+      - peereval
+    restart: unless-stopped
+
+volumes:
+  peereval_db_data:
+    name: peereval_db_data
+
+networks:
+  peereval:
+    name: peereval_default
+
+  notification-service:
+    external: true
+    name: notification-service_default

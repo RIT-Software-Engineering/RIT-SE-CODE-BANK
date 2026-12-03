@@ -1,0 +1,17 @@
+name: peereval
+
+services:
+  backend:
+    image: peereval-backend:${TAG:-staging}
+    build:
+      context: ./apps/peereval/server
+      dockerfile: Dockerfile
+
+  frontend:
+    image: peereval-frontend:${TAG:-staging}
+    build:
+      context: .
+      dockerfile: apps/peereval/peereval-app/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://apps-staging.se.rit.edu/peereval-api}
+        NEXT_BASE_PATH: ${NEXT_BASE_PATH:-/peereval}

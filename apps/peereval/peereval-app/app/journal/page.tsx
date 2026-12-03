@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Journal, JournalEntry } from "@/types/journal";
 import {
@@ -191,7 +191,7 @@ function TagSearchButton() {
     );
 }
 
-export default function JournalPage() {
+function JournalContent() {
     const searchParams = useSearchParams();
     const tag = searchParams.get("fromProject") || "";
 
@@ -497,5 +497,13 @@ export default function JournalPage() {
                 tag={tag}
             />
         </div>
+    );
+}
+
+export default function JournalPage() {
+    return (
+        <Suspense fallback={<p>Loading journal...</p>}>
+            <JournalContent />
+        </Suspense>
     );
 }
