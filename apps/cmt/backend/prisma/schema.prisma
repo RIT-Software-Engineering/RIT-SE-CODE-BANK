@@ -288,6 +288,7 @@ model Notification {
   note          String?     // aditional information, optional
   recipients    Json        // Json array of emails
   deliveries    NotificationRecipient[]
+  inAppNotices  InAppNotice[]
   status        notification_status @default(SCHEDULED)
   sendAt        DateTime    
   createdAt     DateTime    @default(now())
@@ -309,6 +310,23 @@ model NotificationRecipient {
 
   @@unique([notificationId, userId])
   @@index([userId])
+}
+
+model InAppNotice{
+  id              Int          @id @default(autoincrement())
+  userId          String
+  courseId        Int
+  type            String      // confirmation, failure, reminder
+  message         String      @db.VarChar(500)
+  link            String
+  notificationId  Int?       
+  Notification    Notification?  @relation(fields: [notificationId], references: [id], onDelete: SetNull)
+  createdAt       DateTime      @default(now())
+  readAt          DateTime?
+  hiddenAt        DateTime?
+
+  @@unique([userId, notificationId, type])
+  @@index([userId, hiddenAt, createdAt])
 }
 
 enum notification_status {
