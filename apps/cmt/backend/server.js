@@ -29,6 +29,7 @@ import dotenv from "dotenv";
 import { CMTErrorToString, serializeError } from "@se-code-bank/cmt-shared-utilities";
 import { getTimeString } from "../shared-utilities/cmtLogging.js";
 import { startRunner } from "./utils/notifRunner.js";
+import makeInAppNoticeRouter from "./routes/inAppNotice.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -213,6 +214,7 @@ app.use("/api/cmt/resources", resourceRoutes);
 app.use("/api/cmt/holidays", holidayRoutes);
 app.use("/api/cmt/notifications", notificationRoutes);
 app.use("/api/cmt/notes", noteRoutes);
+app.use("/api/cmt/in-app-notices", makeInAppNoticeRouter(prisma));
 
 /* ------------------------------------------------------------------
    ERROR / 404 HANDLERS
