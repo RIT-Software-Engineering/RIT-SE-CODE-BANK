@@ -61,7 +61,9 @@ export default function NoticeBell() {
 
     async function openNotice(notice) {
         setOpen(false);
-        navigate(`/${notice.link}`);
+        if (notice.link){
+            navigate(`/${notice.link}`);
+        }
         if (notice.readAt) return;
         await CMTJsonFetch("PATCH", `/in-app-notices/${notice.id}/read`).catch(() => {});
         load();
@@ -95,11 +97,11 @@ export default function NoticeBell() {
                     )}
                     {notices.map(notice => (
                         <Dropdown.Item key={notice.id} as="div" onClick={() => openNotice(notice)}
-                                       className={`!flex gap-2 cursor-pointer !border-l-4 whitespace-normal
+                                       className={`!flex !max-w-prose gap-2 cursor-pointer !border-l-4 whitespace-normal
                                            ${notice.readAt ? "!border-transparent !text-gray-600" : "!border-[#f97316] !bg-orange-50 !font-semibold"}`}>
                             <div className="flex-1">
                                 <div className="text-xs font-normal text-gray-500">{formatTime(notice.createdAt)}</div>
-                                <div className="text-sm">{notice.message}</div>
+                                <div className="text-sm text-wrap">{notice.message}</div>
                             </div>
                             <button type="button" aria-label="Hide notice" title="Hide" className="border-0 bg-transparent p-1 text-gray-400 hover:text-gray-700"
                                     onClick={event => hideNotice(event, notice)}>

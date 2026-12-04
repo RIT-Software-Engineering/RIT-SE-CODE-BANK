@@ -13,10 +13,12 @@ function sendOutcome(describe){
 
 const IN_APP_NOTICES = {
     holiday: {
-        professor: sendOutcome(context => `the ${context.holidayName} holiday (${context.date})`),
+        link: courseId => `courses/${courseId}`,
+        professor: sendOutcome(context => `${context.holidayName} (${context.date})`),
     },
     holiday_update: {
-        professor: sendOutcome(context => `the change to the ${context.holidayName} holiday`),
+        link: courseId => `courses/${courseId}`,
+        professor: sendOutcome(context => `the change to ${context.holidayName}`),
     },
     class_cancelled: {
         professor: sendOutcome(context => context.date ? `the class cancelled on ${context.date}` : 'the cancelled class'),
@@ -36,16 +38,13 @@ const IN_APP_NOTICES = {
 
 // Build the notice message and link for a given notification and type
 export function noticeFor(notif, type){
-    const makeText = IN_APP_NOTICES[notif.event]?.professor?.[type];
+    const entry = IN_APP_NOTICES[notif.event];
+    const makeText = entry?.professor?.[type];
     if (!makeText) return null;
 
     const context = (notif.context && typeof notif.context === 'object') ? notif.context : {};
     const message = Array.from(toPlainText(makeText(context))).slice(0, MAX_MESSAGE_LENGTH).join('');
 
-    const link = getCtaPath(notif);
-    if (!link){
-        console.warn(`No link for in-app notice (event: ${notif.event}); notice skipped.`);
-        return null;
-    }
+    const link = entry?.link?.(notif.courseId) ?? getCtaPath(notif) ?? `course/${notif.courseId}`;
     return { message, link };
 }

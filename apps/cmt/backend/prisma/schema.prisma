@@ -318,7 +318,7 @@ model InAppNotice{
   courseId        Int
   type            String      // confirmation, failure, reminder
   message         String      @db.VarChar(500)
-  link            String
+  link            String?
   notificationId  Int?       
   Notification    Notification?  @relation(fields: [notificationId], references: [id], onDelete: SetNull)
   createdAt       DateTime      @default(now())
