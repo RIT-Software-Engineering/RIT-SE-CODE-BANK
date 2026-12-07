@@ -118,14 +118,14 @@ export default function LandingHeader() {
           </Box>
 
           <Box display="flex" alignItems="center" gap={2}>
-            <Link href="/application" passHref>
+            <Link href="/interest-form" passHref>
               <Button
                 variant="solid-orange"
                 sx={{
                   m: 1,
                 }}
               >
-                Apply
+                Interest Form
               </Button>
             </Link>
 
