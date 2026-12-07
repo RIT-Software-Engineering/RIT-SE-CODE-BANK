@@ -19,8 +19,12 @@ export default function authMiddleware(req, _res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || "dev-secret");
-    req.user = decoded; // { uid, email, name, ... } from dev-users.json
+    const shibb = process.env.CMT_LOGIN_MODE === "shibb";
+    const secret = process.env.JWT_SECRET || (shibb ? null : "dev-secret");
+    if (!secret || (shibb && secret === "dev-secret")) throw new Error("Session verification is not configured");
+    const decoded = jwt.verify(token, secret, {algorithms: ["HS256"],
+      ...(shibb && {issuer: "cmt", audience: "cmt"})});
+    req.user = decoded; // Identity only; databaseAuthorization resolves current permissions.
   } catch (err) {
     console.error("Failed to verify JWT:", err.message);
     req.user = null;

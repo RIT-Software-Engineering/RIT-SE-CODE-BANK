@@ -1,4 +1,6 @@
-// Helper: decode a JWT without any external libraries
+import { API_BASE } from "./api.js";
+
+// Legacy display helper. Authentication and new consumers use AuthContext.
 function decodeJwt(token) {
   if (!token) return null;
 
@@ -36,13 +38,18 @@ export function getUserFromCookie() {
   return decodeJwt(token);
 }
 
-export function logout() {
+export async function logout() {
   if (typeof document === "undefined") return;
+
+  const response = await fetch(`${API_BASE.replace(/\/$/, "")}/auth/logout`, {
+    method: "POST", credentials: "include", cache: "no-store"
+  });
+  if (!response.ok) throw new Error("Unable to sign out");
 
   // Clear the cookie by setting an expired date
   document.cookie =
     "cmt_id=; Path=/; SameSite=Lax; Expires=Thu, 01 Jan 1970 00:00:00 GMT";
 
   // Kick user back to login
-  window.location.href = "/cmt/login";
+  window.location.href = (process.env.REACT_APP_LOGIN_MODE === "shibb" && process.env.REACT_APP_SHIBB_LOGOUT_URL) || "/cmt/login?loggedOut=1";
 }

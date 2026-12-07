@@ -22,11 +22,11 @@ Emails are trimmed and lowercased. By default only `rit.edu` is accepted; a depl
 
 Imports reuse the same Student across courses and update an existing enrollment by email/profile without replacing its ID or team memberships. Importing does not withdraw students missing from the CSV. Duplicate compatible rows collapse into one entry. Invalid emails and conflicting names reject the entire transaction; errors identify the CSV row/entry without returning personal data.
 
-Roster uploads do not overwrite an existing canonical Student name. Verified authentication may refresh the signed-in student's name. Unknown CSV columns, including `studentId`, are ignored and are not newly persisted. Legacy `TBEnrollment.studentId` values are retained, not copied into Student. Clearing those values requires a separate reviewed cleanup.
+Roster uploads do not overwrite an existing canonical Student name. Login reuses an existing profile without creating or renaming it; trusted provisioning can update names. Unknown CSV columns, including `studentId`, are ignored and are not newly persisted. Legacy `TBEnrollment.studentId` values are retained, not copied into Student. Clearing those values requires a separate reviewed cleanup.
 
 ## Authenticated APIs
 
-All endpoints use the existing server-verified `cmt_id` identity, with a `student` or `ta` role:
+All endpoints use the server-verified `cmt_id` identity and an existing canonical Student profile. Roles and access are resolved from CMT's database:
 
 | Method | Endpoint | Result |
 | --- | --- | --- |
@@ -53,15 +53,15 @@ Instructor APIs resolve the verified email to a canonical Professor profile and 
 
 ## Student Role And UI
 
-- `GET /api/cmt/auth/me` returns the server-verified name, email, recognized roles, optional canonical Student UUID, remaining session lifetime (`expiresInMs`), and database-derived `hasTeachingAccess`, `hasInstructorAccess`, and `hasEnrollment` navigation flags. Backend section checks remain authoritative. Unauthenticated/expired sessions return 401; sessions without a recognized CMT role return 403.
-- The shared frontend `AuthProvider` verifies the session with that endpoint, rechecks on window focus/visibility and expiry, and discards mounted views when the verified account changes. Existing instructor cookie helpers remain compatible, but frontend route guards and navigation use verified session state instead of trusting decoded cookies.
-- `RequireAuth` now enforces its `roles` prop. All instructor authoring routes, including course pages and both workflow-builder views, are guarded. Backend checks remain authoritative.
-- Student-only and TA-only identities enter `/cmt/student/courses`. My Courses shows only their own active section summaries; My Teams shows only their own published team assignments/roles, with a section filter. No classmates' roster, private materials, or instructor edit controls are exposed.
-- Faculty accounts retain the instructor home. A learner with an active teaching assignment enters Teaching Sections and can also open My Learning. Assigned instructors receive capabilities only for assigned sections. Faculty with student enrollments can open My Learning through the database-derived flag.
+- `GET /api/cmt/auth/me` returns name, email, `uid`, database-derived roles, optional canonical Student UUID, remaining session lifetime (`expiresInMs`), and `canCreateCourses`, `hasTeachingAccess`, `hasInstructorAccess`, and `hasEnrollment` flags. Backend section checks remain authoritative. Unauthenticated/expired sessions return 401; identities without authorized CMT access return 403.
+- The shared frontend `AuthProvider` verifies the session with that endpoint, rechecks on window focus/visibility and expiry, and discards mounted views when the verified account changes. Active consumers, including notification settings, use verified session state. Session cookies are HttpOnly; the legacy decoding helper is retained but is no longer used by active views.
+- `RequireAuth` enforces role and capability props. Global authoring routes require `canCreateCourses`; course editors require section instructor access. Backend checks remain authoritative.
+- Identities with learner access only enter `/cmt/student/courses`. My Courses shows only their own active section summaries; My Teams shows only their own published team assignments/roles, with a section filter. No classmates' roster, private materials, or instructor edit controls are exposed.
+- Approved course creators retain the instructor home. Other teaching identities enter Teaching Sections. Student profiles retain My Learning alongside their teaching assignments. Assigned instructors receive section capabilities without gaining global authoring access.
 - Loading, empty, retry, session-expiry, unauthorized-role, and logout states are handled explicitly. Session, student, and teaching endpoints send `Cache-Control: private, no-store`; student data is not persisted in browser storage.
-- Course schedules/materials are available through the assigned teaching view. Student publication rules and institutional SSO wiring remain separate feature concerns.
+- Course schedules/materials are available through the assigned teaching view. Student publication rules remain a separate feature concern. Institutional SSO configuration and the additive access migration are documented in [SHIBBOLETH.md](SHIBBOLETH.md).
 
-Email is the current matching key. Email changes/reassignments and conflicting legacy identities require administrative review; do not merge profiles by name. Production deployment must use trusted institutional authentication and a non-default JWT secret. This change does not replace or repair the unused legacy `shibbLogin.js` route.
+Email is the current matching key. Email changes/reassignments and conflicting legacy identities require administrative review; do not merge profiles by name. SSO uses the new configured institutional verification adapter and a non-default JWT secret. The obsolete `shibbLogin.js` route remains unmounted.
 
 ## Setup And Backfill
 
