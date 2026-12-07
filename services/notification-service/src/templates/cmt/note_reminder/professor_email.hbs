@@ -1,0 +1,29 @@
+{{> header}}
+
+<table width="100%" cellpadding="24"
+    style="font-family:'Helvetica Neue','Helvetica','Roboto','Arial',sans-serif;
+        color:#000000;
+        background-color:#FFFFFF;
+        line-height:1.5;
+        max-width:600px;
+        margin:0 auto;">
+    <tr>
+        <td>
+            <h2 style="font-size:24px;line-height:32px;font-weight:700;margin-bottom:16px;">
+                {{courseName}}: Reminder
+            </h2>
+            <p style="font-size:16px;line-height:24px;margin-bottom:16px;">
+                You asked to be reminded about:
+            </p>
+            <p style="font-size:18px;line-height:26px;margin-bottom:16px;">
+                <strong>{{noteText}}</strong>
+            </p>
+            <p style="font-size:16px;line-height:24px;">
+                Due {{dueLabel}}.
+            </p>
+        </td>
+    </tr>
+</table>
+
+{{> footer}}
+

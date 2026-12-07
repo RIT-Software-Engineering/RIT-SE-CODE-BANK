@@ -1,4 +1,4 @@
-const { createAction, createWorkflow } = require("./seedUtils");
+const { createAction, createWorkflow } = require("./cmtSeedUtils");
 
 const TEMPLATE_TAG = "WorkflonyFirstTheRestNowhere_CMT_Template";
 const SEED_KEY = "cmtSeedKey";
@@ -8,14 +8,29 @@ function keyFor(definition) {
   return definition.seedKey || definition.metadata?.code || definition.name;
 }
 
+/**
+ * Returns a copy of a definition tree that is ready to be written to the database.
+ * 
+ * @param {Object} definition A node from cmtSeed.js
+ * @param {string} [userId] The parent's userId that is inherited when the node has none (undefined for the top level)
+ * @returns {Object} The prepared copy of the definition
+ */
 function prepare(definition, userId) {
   const result = { ...definition, userId: definition.userId || userId,
     metadata: { ...definition.metadata, [SEED_KEY]: keyFor(definition) } };
+  
   if (definition.actions) result.actions = definition.actions.map(child => prepare(child, result.userId));
+  
   if (definition.childActions) result.childActions = definition.childActions.map(child => prepare(child, result.userId));
   return result;
 }
 
+/**
+ * Checks a list of sibling definitions before anything is written to the database.
+ *
+ * @param {Object[]} definitions sibling definitions (eg, all actions inside one workflow)
+ * @throws {Error}
+ */
 function validate(definitions) {
   const keys = new Set();
   for (const definition of definitions) {
@@ -28,29 +43,60 @@ function validate(definitions) {
   }
 }
 
+/**
+ * Decides whether a database action is the one a seed definition describes.
+ *
+ * @param {Object} action A database action
+ * @param {Object} definition A node
+ * @returns {boolean} True if they are the same logical action
+ */
 function matches(action, definition) {
   const metadata = new Map(action.metadata.map(entry => [entry.key, entry.value]));
+  
   if (metadata.has(SEED_KEY)) return metadata.get(SEED_KEY) === JSON.stringify(keyFor(definition));
+  
   if (definition.metadata?.code !== undefined)
     return metadata.get("code") === JSON.stringify(definition.metadata.code);
+  
   return action.name === definition.name && action.actionType === (definition.actionType || "simple");
 }
 
+/**
+ * Loads a workflow's actions in their current order.
+ *
+ * @param {Object} tx Prisma transaction client
+ * @param {Object} workflow A WorkflowAttributes row (needs id and rootActionId)
+ * @returns {Promise<Object[]>} The actions in order
+ * @throws {Error} 
+ */
 async function sequence(tx, workflow) {
   const actions = [];
   const visited = new Set();
   let id = workflow.rootActionId;
+
   while (id) {
     if (visited.has(id)) throw new Error(`Cycle in seed workflow ${workflow.id}`);
+  
     visited.add(id);
     const action = await tx.action.findUnique({ where: { id }, include: { metadata: true } });
+  
     if (!action) throw new Error(`Missing action in seed workflow ${workflow.id}`);
+  
     actions.push(action);
     id = action.nextActionId;
   }
   return actions;
 }
 
+/**
+ * Makes one existing database action match its seed definition.
+ *
+ * @param {Object} tx Prisma transaction client
+ * @param {Object} action The database action
+ * @param {Object} definition The prepared seed definition it matched
+ * @param {{created: number, updated: number}} counts The total actions added or updated
+ * @throws {Error} 
+ */
 async function updateAction(tx, action, definition, counts) {
   const type = definition.actionType || "simple";
   if (action.actionType !== type)
@@ -74,17 +120,32 @@ async function updateAction(tx, action, definition, counts) {
   if (changed) counts.updated++;
 }
 
+/**
+ * Syncs the children of one container: the core of the whole sync.
+ *
+ * @param {Object} tx Prisma transaction client
+ * @param {Object} container The database action that holds the children
+ * @param {Object[]} definitions The seed definitions for the container's children
+ * @param {{created: number, updated: number}} counts The total actions created and updated
+ * @param {Object} [workflow] The container's WorkflowAttributes row. it being omitted means it's a complex/branching action
+ * @throws {Error}
+ */
 async function syncChildren(tx, container, definitions, counts, workflow) {
   const existing = workflow ? await sequence(tx, workflow) : await tx.action.findMany({
     where: { parentActionId: container.id }, include: { metadata: true }, orderBy: { id: "asc" }
   });
+
   const order = existing.map(action => action.id);
   const used = new Set();
   let previousId;
+
   for (let index = 0; index < definitions.length; index++) {
     const definition = definitions[index];
     const candidates = existing.filter(action => !used.has(action.id) && matches(action, definition));
-    if (candidates.length > 1) throw new Error(`Multiple actions match seed key "${keyFor(definition)}" in "${container.name}".`);
+    
+    if (candidates.length > 1) 
+      throw new Error(`Multiple actions match seed key "${keyFor(definition)}" in "${container.name}".`);
+    
     let action = candidates[0];
     if (action) {
       await updateAction(tx, action, definition, counts);
@@ -92,8 +153,10 @@ async function syncChildren(tx, container, definitions, counts, workflow) {
     } else {
       action = await createAction({ ...definition, ...(workflow ? {} : { parentActionId: container.id }) }, tx);
       counts.created += countActions(definition);
+      
       const next = definitions.slice(index + 1).map(nextDefinition =>
         existing.find(item => !used.has(item.id) && matches(item, nextDefinition))).find(Boolean);
+      
       const position = previousId ? order.indexOf(previousId) + 1 : next ? order.indexOf(next.id) : order.length;
       order.splice(position, 0, action.id);
     }
@@ -101,19 +164,32 @@ async function syncChildren(tx, container, definitions, counts, workflow) {
     previousId = action.id;
   }
 
-  // Retain existing/custom actions and their order, inserting only missing seed actions.
+  // keep the actions and their order. only add missing seed actions
   if (workflow && (order.length !== existing.length || order.some((id, index) => id !== existing[index]?.id))) {
     await tx.action.updateMany({ where: { id: { in: order } }, data: { nextActionId: null } });
+    
     for (let index = 0; index < order.length - 1; index++)
       await tx.action.update({ where: { id: order[index] }, data: { nextActionId: order[index + 1] } });
+    
     await tx.workflowAttributes.update({ where: { id: workflow.id }, data: { rootActionId: order[0] || null } });
   }
 }
 
+/**
+ * Recurses into the children of an action that already exists and has just been matched.
+ *
+ * @param {Object} tx Prisma transaction client
+ * @param {Object} action The matched database action
+ * @param {Object} definition The seed definition
+ * @param {{created: number, updated: number}} counts
+ * @throws {Error}
+ */
 async function syncActionChildren(tx, action, definition, counts) {
   if (action.actionType === "workflow") {
     const workflow = await tx.workflowAttributes.findUnique({ where: { baseActionId: action.id } });
+    
     if (!workflow) throw new Error(`Missing workflow attributes for "${action.name}".`);
+    
     await addTags(tx, workflow, definition.tags || []);
     await syncChildren(tx, action, definition.actions || [], counts, workflow);
   } else if (["complex", "branching"].includes(action.actionType)) {
@@ -132,6 +208,14 @@ function countActions(definition) {
   return 1 + (definition.actions || definition.childActions || []).reduce((count, child) => count + countActions(child), 0);
 }
 
+/**
+ * Brings the database's CMT blueprints in line with the definitions in cmtSeed.js.
+ *
+ * @param {Object} prisma
+ * @param {Object[]} definitions The top-level workflow definitions
+ * @returns {Promise<{created: number, updated: number}>} Totals of actions created and updated
+ * @throws {Error}
+ */
 async function syncCmtWorkflows(prisma, definitions) {
   validate(definitions);
   for (const definition of definitions) {

@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const test = require("node:test");
 const { PrismaClient } = require("@prisma/client");
-const { createWorkflow, createAction } = require("../prisma/seedUtils");
+const { createWorkflow, createAction } = require("../prisma/cmtSeedUtils");
 const { syncCmtWorkflows } = require("../prisma/syncCmtWorkflows");
 
 const TAG = "WorkflonyFirstTheRestNowhere_CMT_Template";
