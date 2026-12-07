@@ -9,7 +9,8 @@
     "apps/cmt/shared-utilities",
     "apps/scoop-portal/server",
     "apps/scoop-portal/ui",
-    "services/notification-service"
+    "services/notification-service",
+    "packages/*"
   ],
   "scripts": {
     "start-cmt": "echo 'To run CMT, press ctrl+shift+p, type \"Tasks: Run Task\", press enter, then type/select \"Start CMT\", then hit enter twice (the scanning task output thing is irrelevant). For more info, check the CMT README'",

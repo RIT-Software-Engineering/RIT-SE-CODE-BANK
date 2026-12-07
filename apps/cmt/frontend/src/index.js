@@ -25,6 +25,7 @@ import { serializeError } from "@se-code-bank/cmt-shared-utilities";
 import SettingsPage from "./pages/SettingsPage.jsx";
 import ShibbLoginPage from "./pages/ShibbLoginPage.jsx";
 import LoginWrapper from "./utils/LoginWrapper.js";
+import CommunityListPage from "./pages/CommunityListPage.jsx";
 
 /* ------------------------------------------------------------------
    Suppress noisy ResizeObserver errors in development
@@ -67,7 +68,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route path="student/teams" element={<RequireAuth learning><StudentTeamsPage /></RequireAuth>} />
           <Route path="teaching" element={<RequireAuth teaching><TeachingSectionsPage /></RequireAuth>} />
           <Route path="teaching/:id" element={<RequireAuth teaching><TeachingSectionPage /></RequireAuth>} />
-
+          <Route path="community-page" element={<RequireAuth teaching><CommunityListPage /></RequireAuth>}/>
           {/* Professor-only routes */}
           <Route 
             path="teambuilder" 

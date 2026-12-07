@@ -18,9 +18,10 @@ import makeTeachingRouter from './routes/teaching.js';
 import requireTeachingInstructor from './middleware/requireTeachingInstructor.js';
 import { isInstructor } from './middleware/requireInstructor.js';
 import { isStudentUser, studentForUser } from './utils/students.js';
-import holidayRoutes from './routes/holidays.js'; // add holiday route
-import notificationRoutes from "./routes/notifications.js"
-import noteRoutes from "./routes/notes.js"
+import holidayRoutes from './routes/holidays.js';
+import notificationRoutes from "./routes/notifications.js";
+import noteRoutes from "./routes/notes.js";
+import teamBuildingAccountRoutes from "./routes/teamBuildingAccount.js"
 
 import path from "path";
 import { fileURLToPath } from "url";
@@ -213,6 +214,7 @@ app.use("/api/cmt/resources", resourceRoutes);
 app.use("/api/cmt/holidays", holidayRoutes);
 app.use("/api/cmt/notifications", notificationRoutes);
 app.use("/api/cmt/notes", noteRoutes);
+app.use("/api/cmt/teambuilding", teamBuildingAccountRoutes);
 
 /* ------------------------------------------------------------------
    ERROR / 404 HANDLERS
