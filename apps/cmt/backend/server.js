@@ -2,7 +2,6 @@ import express from "express";
 import { PrismaClient } from "./prisma/generated/client/index.js";
 import cors from "cors";
 import cookieParser from "cookie-parser";
-import jwt from "jsonwebtoken";
 
 import authMiddleware from "./authMiddleware.js";
 
@@ -16,8 +15,9 @@ import makeStudentRouter from './routes/students.js';
 import makeAuthRouter from './routes/auth.js';
 import makeTeachingRouter from './routes/teaching.js';
 import requireTeachingInstructor from './middleware/requireTeachingInstructor.js';
-import { isInstructor } from './middleware/requireInstructor.js';
-import { isStudentUser, studentForUser } from './utils/students.js';
+import { databaseAuthorization, publicCmtUser, resolveCmtUser } from './utils/cmtIdentity.js';
+import { issueCmtSession } from './utils/cmtSession.js';
+import makeShibbSessionRouter from './routes/shibbSession.js';
 import holidayRoutes from './routes/holidays.js'; // add holiday route
 import notificationRoutes from "./routes/notifications.js"
 
@@ -101,6 +101,7 @@ app.use((req, _res, next) => {
 
 // Attach req.user from the cmt_id cookie
 app.use(authMiddleware);
+app.use(databaseAuthorization(prisma));
 
 /* ------------------------------------------------------------------
    ROUTES
@@ -108,6 +109,7 @@ app.use(authMiddleware);
 
 // Dev login endpoint - creates a JWT token for testing
 app.post("/api/cmt/dev/login", async (req, res) => {
+  if (process.env.CMT_LOGIN_MODE === "shibb") return res.status(404).json({error: "Developer login is disabled"});
   try {
     const { email, password } = req.body;
     
@@ -126,49 +128,12 @@ app.post("/api/cmt/dev/login", async (req, res) => {
       return res.status(401).json({ error: "Invalid email or password" });
     }
 
-    const student = isStudentUser(user) ? await studentForUser(prisma, user) : null;
-
-    // Create JWT token with user data from dev-users.json
-    const token = jwt.sign(
-      { 
-        uid: user.uid,
-        professorId: isInstructor(user) ? user.id : undefined,
-        ...(student && {studentProfileId: student.id}),
-        email: user.email,
-        name: user.name,
-        givenName: user.givenName,
-        sn: user.sn,
-        affiliations: user.affiliations,
-        roles: user.roles,
-      },
-      process.env.JWT_SECRET || "dev-secret",
-      { expiresIn: "7d" }
-    );
-
-    // Set cookie (httpOnly: false so frontend can read it)
-    res.cookie("cmt_id", token, {
-      httpOnly: false, // Allow JavaScript access for dev
-      // secure: process.env.NODE_ENV === "production",
-      secure: false, // For staging rn
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-    });
-
-    res.json({
-      success: true,
-      user: {
-        id: user.id,
-        uid: user.uid,
-        name: user.name,
-        email: user.email,
-        roles: user.roles,
-        affiliations: user.affiliations,
-        ...(student && {studentProfileId: student.id}),
-      },
-    });
+    const cmtUser = await resolveCmtUser(prisma, user);
+    const expiresInMs = issueCmtSession(res, cmtUser);
+    res.json({success: true, user: {...publicCmtUser(cmtUser), expiresInMs}});
   } catch (error) {
     console.error("Login error:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.userFacingMessage || "Unable to sign in" });
   }
 });
 
@@ -200,7 +165,7 @@ app.get("/", (_req, res) => {
 });
 
 // API Routes
-app.use("/api/cmt/auth", makeAuthRouter(prisma));
+app.use("/api/cmt/auth", makeShibbSessionRouter(prisma), makeAuthRouter(prisma, {allowedOrigins}));
 app.use("/api/cmt/students", makeStudentRouter(prisma));
 app.use("/api/cmt/teaching", makeTeachingRouter(prisma));
 app.use("/api/cmt/course", requireTeachingInstructor, sectionRoutes, courseRoutes);

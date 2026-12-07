@@ -57,10 +57,11 @@ export function AuthProvider({children}) {
         return () => window.clearTimeout(timer);
     }, [session.user, refresh]);
 
-    const signOut = useCallback(() => {
+    const signOut = useCallback(async () => {
         request.current?.abort();
-        setSession({user: null, status: "anonymous"});
-        logout();
+        setSession({user: null, status: "loading"});
+        try {await logout();}
+        catch {setSession({user: null, status: "error"});}
     }, []);
 
     // Discard mounted views and cached data when the verified account changes.

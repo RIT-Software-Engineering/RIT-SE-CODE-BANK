@@ -2,6 +2,8 @@ Back to [RIT-SE-CODE-BANK overview](../../README.md)
 
 # Course Management Tool (CMT)
 
+Institutional login and database-backed roles: see [Shibboleth setup and access migration](SHIBBOLETH.md). Apply that migration and explicitly grant approved professors course-creation access before running the updated backend against an existing database.
+
 ## Developer Environment Setup
 
 ### 1. Install Node 20.20.0

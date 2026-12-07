@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { getUserFromCookie } from '../utils/auth.js';
+import { useAuth } from '../contexts/AuthContext.jsx';
 import { Box, Switch, FormControlLabel, Alert, Link, CircularProgress } from '@mui/material';
 import { CMTJsonFetch } from '../utils/api.js';
 
 export default function SettingsPage() {
-    const currentUser = getUserFromCookie();
+    const {user: currentUser} = useAuth();
     const [prefs, setPrefs] = useState({ notifyEmail: false, notifySlack: false });
     const [slackStatus, setSlackStatus] = useState({ inWorkspace: false, loading: true });
     const [loading, setLoading] = useState(true);
@@ -51,7 +51,7 @@ export default function SettingsPage() {
         }
         
         checkSlackMembership();
-    }, [currentUser?.email]);
+    }, [currentUser?.email, currentUser?.uid]);
     
     // Update preferences
     async function updatePreference(field, value) {

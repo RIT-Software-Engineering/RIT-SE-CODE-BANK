@@ -36,7 +36,7 @@ test("student and TA identities share profile eligibility; neither grants instru
     }
     assert.equal(isStudentUser({roles: ["instructor"]}), false);
     let passed = false;
-    requireInstructor({user: {roles: ["instructor"]}}, {}, () => {passed = true;});
+    requireInstructor({user: {roles: ["instructor"], canCreateCourses: true}}, {}, () => {passed = true;});
     assert.equal(passed, true);
     const response = {status(code) {this.code = code; return this;}, json() {}};
     requireInstructor({user: null}, response, () => assert.fail("Unauthenticated request passed"));

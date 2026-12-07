@@ -6,6 +6,7 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import { PrismaClient } from "../prisma/generated/client/index.js";
 import authMiddleware from "../authMiddleware.js";
+import { databaseAuthorization } from "../utils/cmtIdentity.js";
 import requireTeachingInstructor from "../middleware/requireTeachingInstructor.js";
 import makeTeachingRouter from "../routes/teaching.js";
 import makeStudentRouter from "../routes/students.js";
@@ -55,7 +56,8 @@ test("section-specific roles protect teaching, resources, teams, workflows and r
 
     try {
         for (const [id, user] of [[ownerId, owner], [other.uid, other], [colleague.uid, colleague], [learner.uid, learner]])
-            await prisma.professor.create({data: {id, email: user.email, fname: "Role", lname: "Fixture"}});
+            await prisma.professor.create({data: {id, email: user.email, fname: "Role", lname: "Fixture",
+                canCreateCourses: id === ownerId || id === other.uid}});
         profile = await prisma.student.create({data: {email: learner.email}});
         offering = await prisma.courseOffering.create({data: {name: "Roles fixture", classId: "TEST", professorId: ownerId}});
         const createCourse = async (name, professorId, grouped = false) => {
@@ -88,6 +90,7 @@ test("section-specific roles protect teaching, resources, teams, workflows and r
         app.use(express.json());
         app.use(authMiddleware);
         app.use((req, _res, next) => {req.prisma = prisma; next();});
+        app.use(databaseAuthorization(prisma));
         app.use("/auth", makeAuthRouter(prisma));
         app.use("/students", makeStudentRouter(prisma));
         app.use("/teaching", makeTeachingRouter(prisma));
@@ -147,6 +150,10 @@ test("section-specific roles protect teaching, resources, teams, workflows and r
         });
 
         await t.test("assigned instructors edit B while owner administration and sibling C stay protected", async () => {
+            const access = await (await request("/auth/me", colleague)).json();
+            assert.equal(access.user.canCreateCourses, false);
+            assert.equal(access.user.hasInstructorAccess, true);
+            assert.equal((await request("/course", colleague, "POST", {courseName: "Forbidden"})).status, 403);
             assert.equal((await request(`/course/${b.id}`, colleague)).status, 200);
             assert.equal((await request(`/session/blocks/${block.id}`, colleague, "PATCH", {name: "Updated lecture"})).status, 200);
             assert.equal((await request(`/session/${session.id}/cancellation`, colleague, "PATCH", {canceled: true})).status, 200);

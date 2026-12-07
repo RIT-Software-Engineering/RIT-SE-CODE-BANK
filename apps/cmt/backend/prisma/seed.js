@@ -11,6 +11,10 @@ dotenv.config({path: path.join(__dirname, '..', '..', '.env')});
 const prisma = new PrismaClient();
 
 async function main() {
+  if (process.env.CMT_LOGIN_MODE === 'shibb') {
+    console.log('Shibboleth mode: development account seeding skipped.');
+    return;
+  }
   const testUsers = JSON.parse(await readFile(new URL('../dev-users.json', import.meta.url), 'utf8'));
   const counts = await seedDevelopmentUsers(prisma, testUsers);
   console.log(`Development profiles ready: ${counts.professors} instructors and ${counts.students} students/TAs.`);
