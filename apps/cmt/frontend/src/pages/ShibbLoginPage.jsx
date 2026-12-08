@@ -55,8 +55,7 @@ export default function ShibbLoginPage() {
   }, [status, loggedOut, callback, refresh, retry]);
 
   if (status === "authenticated" && homeForUser(user)) return <Navigate to={homeForUser(user)} replace />;
-  const message = error || (status === "forbidden" ? "Your account does not have access to CMT." :
-    status === "error" ? "Unable to verify your CMT session." : null);
+  const message = error || (status === "forbidden" ? "Your account does not have access to CMT." : status === "error" ? "Unable to verify your CMT session." : null);
   return (
     <Container className="py-5">
       <h1>Sign in to CMT</h1>
