@@ -1,5 +1,4 @@
 import express from 'express';
-import { isInstructor } from '../middleware/requireInstructor.js';
 import { accessError, requireIdentity } from '../utils/sectionPermissions.js';
 
 const router = express.Router();
@@ -28,14 +27,16 @@ async function teamBuildingFetch(method, path, body) {
 function toTeamBuildingUser(user) {
     const email = user.email.trim().toLowerCase();
     const uid = (typeof user.uid === "string" && user.uid.trim()) ? user.uid.trim() : null;
-    
+    const username = (uid ?? email.split("@")[0]).toLowerCase();
+    const [firstName, ...rest] =(user.name ?? "").trim().split(/\s+/);
+
     // TODO: consider who to assign admin roles to
     return {
-        username: (uid ?? email.split("@")[0]).toLowerCase(),
-        role: isInstructor(user) ? "MANAGER" : "USER",
+        username,
+        role: user.hasInstructor ? "MANAGER" : "USER",
         email,
-        firstName: user.givenName,
-        lastName: user.sn,
+        firstName: firstName || username,
+        lastName: rest.join(" ") || "-",
     };
 }
 
