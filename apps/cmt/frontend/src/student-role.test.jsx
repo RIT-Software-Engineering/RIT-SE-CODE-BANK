@@ -36,7 +36,7 @@ afterEach(() => {jest.useRealTimers(); jest.restoreAllMocks();});
 test("home and role helpers deny missing roles and preserve dual-role instructor home", () => {
     expect(homeForUser(student)).toBe("/student/courses");
     expect(homeForUser({...student, roles: ["ta"]})).toBe("/student/courses");
-    expect(homeForUser({...student, roles: ["student", "instructor"]})).toBe("/");
+    expect(homeForUser({...student, roles: ["student", "instructor"], canCreateCourses: true})).toBe("/");
     expect(homeForUser({roles: ["unknown"]})).toBeNull();
     expect(hasAnyRole({roles: "instructor"}, INSTRUCTOR_ROLES)).toBe(false);
 });
@@ -109,7 +109,7 @@ test("student-only accounts cannot mount instructor children or loop on redirect
 });
 
 test("instructor children remain accessible for an explicit instructor role", () => {
-    mount(<RequireAuth roles={INSTRUCTOR_ROLES}><div>Instructor content</div></RequireAuth>, {user: {...student, roles: ["instructor"]}});
+    mount(<RequireAuth roles={INSTRUCTOR_ROLES}><div>Instructor content</div></RequireAuth>, {user: {...student, roles: ["instructor"], canCreateCourses: true}});
     expect(screen.getByText("Instructor content")).toBeInTheDocument();
 });
 
@@ -128,7 +128,7 @@ test("student navigation contains learner links but no authoring menus", async (
 });
 
 test("dual-role navigation keeps authoring menus and adds learner access", () => {
-    mount(<SiteNav />, {user: {...student, roles: ["instructor", "student"]}});
+    mount(<SiteNav />, {user: {...student, roles: ["instructor", "student"], canCreateCourses: true}});
     expect(screen.getByText("Course Management")).toBeInTheDocument();
     expect(screen.getByText("Tools")).toBeInTheDocument();
     expect(screen.getByText("My Learning")).toBeInTheDocument();
