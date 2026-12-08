@@ -9,6 +9,7 @@ import {
 import { styled } from "@mui/material/styles";
 import FileUploadOutlinedIcon from "@mui/icons-material/FileUploadOutlined";
 import { useRouter } from "next/navigation";
+import { useUser } from "../utils/user-context/page";
 
 const MODAL_STATUS = { SUCCESS: "success", FAIL: "fail", CLOSED: false };
 
@@ -30,12 +31,25 @@ function ApplicationPage() {
     const [modalOpen, setModalOpen] = useState(MODAL_STATUS.CLOSED);
     const [errors, setErrors] = useState({});
     const [semesterData, setSemesterData] = useState([]);
+    const [interestForms, setInterestForms] = useState([]);
+    const { user } = useUser();
 
     useEffect(() => {
         fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/semestergroup`)
             .then((res) => res.json())
             .then((data) => setSemesterData(data))
             .catch((err) => console.error("Failed to fetch semesters:", err));
+        
+        const fetchForms = async () => {
+          try {
+            const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/interestform`);
+            const data = await res.json();
+            setInterestForms(data);
+          } catch (err) {
+            console.error("Failed to fetch interest forms:", err);
+          }
+        };
+        fetchForms();
     }, []);
 
     const handleChange = (e) => {
@@ -132,6 +146,7 @@ function ApplicationPage() {
                 `${process.env.NEXT_PUBLIC_API_URL}/api/users/${user_id}`
             );
             if (userCheckResponse.status === 404) {
+                console.log("user not found");
                 setErrors({ _form: "You are not registered in our system. Please contact the SE Department." });
                 return;
             }
@@ -141,7 +156,18 @@ function ApplicationPage() {
             }
             const userCheckData = await userCheckResponse.json();
             if (userCheckData?.type !== "prospect") {
-                setErrors({ _form: "You are not eligible to submit an application. Please contact the SE Department." });
+                console.log("user not prospect");
+                setErrors({ _form: "You have not filled out an interest form yet. Please fill out an interest form and complete an application once it is accepted." });
+                return;
+            }
+
+            // const filteredInterestForms = interestForms.filter((form) => form.ritEmail === user.email);
+            //Changed from user.email to formValues.ritEmail so it's based on the email given rather than the user logged in
+            const filteredInterestForms = interestForms.filter((form) => form.ritEmail === formValues.ritEmail);
+            const acceptedInterestForms = filteredInterestForms.filter((form) => form.status === "ACCEPTED");
+            if (acceptedInterestForms.length === 0) {
+                console.log("user does not have an accepted interest form");
+                setErrors({ _form: "Your interest form has not been accepted by an Academic Advisor. Please contact the SE Department." });
                 return;
             }
 

@@ -117,7 +117,9 @@ const LandingPage = () => {
           <Typography variant="body1" sx={{ color: (theme) => theme.palette.text.primary, mb: 4, fontWeight: 700 }}>
             The Software Engineering department&apos;s SCOOP Program connects
             students with real-world software development experiences,
-            interdisciplinary teams, and mentorship from faculty.
+            interdisciplinary teams, and mentorship from faculty. To apply, first
+            fill out an interest form and talk with your academic advisor. After
+            your interest form is approved, you can fill out an application.
           </Typography>
 
           <Box gap={2} sx={{ display: "flex", justifyContent: "center", flexWrap: "wrap", mb: 6 }}>
