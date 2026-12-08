@@ -8,7 +8,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.jsx";
-import { canLearn, canTeach, hasAnyRole, INSTRUCTOR_ROLES } from "../utils/roles.js";
+import { canCreateCourses, canInstruct, canLearn, canTeach } from "../utils/roles.js";
 import { Container, Dropdown, Nav, Navbar, NavDropdown, Button } from "react-bootstrap";
 
 export default function SiteNav() {
@@ -45,9 +45,10 @@ export default function SiteNav() {
     }
   ];
   const menuGroups = [
-    ...(hasAnyRole(user, INSTRUCTOR_ROLES) ? instructorGroups : []),
+    ...(canCreateCourses(user) ? instructorGroups : []),
     ...(canTeach(user) ? [{id: "teaching", label: "Teaching", icon: <GraduationCap size={18} />,
-      items: [{to: "/teaching", label: "Teaching Sections"}]}] : []),
+      items: [{to: "/teaching", label: "Teaching Sections"},
+        ...(canInstruct(user) && !canCreateCourses(user) ? [{to: "/courses", label: "Courses"}] : [])]}] : []),
     ...(canLearn(user) ? [{
       id: "learning", label: "My Learning", icon: <BookOpen size={18} />,
       items: [{to: "/student/courses", label: "My Courses"}, {to: "/student/teams", label: "My Teams"}]

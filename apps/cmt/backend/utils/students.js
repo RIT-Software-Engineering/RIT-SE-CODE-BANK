@@ -57,16 +57,10 @@ export async function ensureStudentProfile(tx, input, {trusted = false} = {}) {
 
 export async function studentForUser(prisma, user) {
     if (!user) throw studentError("Not authenticated", 401);
-    if (!isStudentUser(user)) {
-        const email = normalizeStudentEmail(user.email);
-        const profile = await prisma.student.findUnique({where: {email}});
-        const enrolled = profile && await prisma.tBEnrollment.findFirst({where: {studentProfileId: profile.id}, select: {id: true}});
-        if (!enrolled) throw studentError("Student enrollment required", 403);
-    }
-    // The caller must pass the server-verified identity, never request-body profile fields.
-    return ensureStudentProfile(prisma, {
-        email: user.email, fname: user.givenName, lname: user.sn
-    }, {trusted: true});
+    const email = normalizeStudentEmail(user.email);
+    const profile = await prisma.student.findUnique({where: {email}});
+    if (!profile) throw studentError("An existing student profile is required", 403);
+    return profile;
 }
 
 export function prepareStudentRoster(rows) {

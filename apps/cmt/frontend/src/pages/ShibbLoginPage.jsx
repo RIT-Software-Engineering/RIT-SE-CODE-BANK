@@ -1,96 +1,77 @@
-"use client";
 import { useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
+import { Alert, Button, Container, Spinner } from "react-bootstrap";
 import { API_BASE, AUTH_BASE } from "../utils/api.js";
-import { getUserFromCookie } from "../utils/auth.js";
-import {
-  Box,
-  Typography,
-  CircularProgress,
-  Alert,
-} from "@mui/material";
+import { useAuth } from "../contexts/AuthContext.jsx";
 import { homeForUser } from "../utils/roles.js";
 
+export function institutionalLoginUrl() {
+  const base = new URL(`${AUTH_BASE.replace(/\/$/, "")}/login`, window.location.origin);
+  const callback = new URL("/cmt/login?shibb=callback", window.location.origin);
+  base.searchParams.set("returnTo", callback.href);
+  return base.href;
+}
+
 export default function ShibbLoginPage() {
-  const navigate = useNavigate();
+  const {user, status, refresh, signOut} = useAuth();
+  const [params] = useSearchParams();
   const [error, setError] = useState(null);
-  const location = useLocation();
+  const [retry, setRetry] = useState(0);
+  const loggedOut = params.has("loggedOut");
+  const callback = params.get("shibb") === "callback";
 
   useEffect(() => {
+    if (status !== "anonymous" || loggedOut) return;
+    const controller = new AbortController();
     const checkAuth = async () => {
+      setError(null);
       try {
-        var cookieUser = getUserFromCookie();
-
-        if (!cookieUser?.id) {
-          const authRes = await fetch(
-            `${AUTH_BASE}/me`,
-            {
-              credentials: "include"
-            }
-          );
-
-          if (!authRes.ok) {
-            window.location.assign(`${AUTH_BASE}?returnTo=${encodeURIComponent(location.pathname)}`)
-            return;
-          }
-
-          const authData = await authRes.json();
-          cookieUser = authData.user;
-        }
-
-        const dbRes = await fetch(
-          `${API_BASE}/users/${encodeURIComponent(cookieUser.id)}`
-        );
-
-        if (dbRes.status === 404) {
-          setError(
-            "Your account is authenticated, but you don't have access to this application. " +
-              "Please contact your administrator."
-          );
+        const response = await fetch(`${API_BASE.replace(/\/$/, "")}/auth/shibb/session`, {
+          method: "POST", credentials: "include", cache: "no-store", signal: controller.signal
+        });
+        if (controller.signal.aborted) return;
+        if (response.status === 401 && !callback) {
+          window.location.assign(institutionalLoginUrl());
           return;
         }
-
-        if (!dbRes.ok) {
-          setError("Unable to fetch user data from database");
+        if (!response.ok) {
+          const messages = {
+            401: "Your institutional session could not be verified. Please sign in again.",
+            403: "Your account does not have access to CMT. Please contact your instructor or administrator.",
+            409: "Your CMT account needs administrative review.",
+            503: "Institutional login has not been configured for this deployment."
+          };
+          setError(messages[response.status] || "Unable to verify your institutional session. Please try again.");
           return;
         }
-
-        navigate(homeForUser(cookieUser.id));
-      } catch (err) {
-        console.error("Auth check error:", err);
-        setError("An error occurred during authentication");
+        // Reuse AuthProvider; only its verified CMT response selects the homepage.
+        void refresh();
+      } catch {
+        if (!controller.signal.aborted) setError("Unable to verify your institutional session. Please try again.");
       }
     };
+    void checkAuth();
+    return () => controller.abort();
+  }, [status, loggedOut, callback, refresh, retry]);
 
-    checkAuth();
-  }, [navigate]);
-
-  if (error) {
-    return (
-      <Box
-        display="flex"
-        justifyContent="center"
-        alignItems="center"
-        minHeight="100vh"
-        sx={{ backgroundColor: "#f5f5f5", padding: 2 }}
-      >
-        <Alert severity="error">{error}</Alert>
-      </Box>
-    );
-  }
+  if (status === "authenticated" && homeForUser(user)) return <Navigate to={homeForUser(user)} replace />;
+  const message = error || (status === "forbidden" ? "Your account does not have access to CMT." :
+    status === "error" ? "Unable to verify your CMT session." : null);
   return (
-    <Box
-      display="flex"
-      flexDirection="column"
-      justifyContent="center"
-      alignItems="center"
-      minHeight="100vh"
-      sx={{ backgroundColor: "#f5f5f5" }}
-    >
-      <CircularProgress size={40} />
-      <Typography variant="body1" sx={{ mt: 2, color: "#000" }}>
-        Redirecting to login...
-      </Typography>
-    </Box>
+    <Container className="py-5">
+      <h1>Sign in to CMT</h1>
+      {message ? <Alert variant="warning">{message}</Alert> : loggedOut ?
+        <p>You have signed out of CMT.</p> : <div role="status" className="d-flex align-items-center gap-2">
+          <Spinner animation="border" size="sm" aria-hidden="true" />Checking institutional session...
+        </div>}
+      {(message || loggedOut) && <div className="d-flex gap-2 flex-wrap">
+        <Button onClick={() => window.location.assign(institutionalLoginUrl())}>Sign in with RIT</Button>
+        {message && <Button variant="outline-secondary" onClick={() => {
+          if (status === "error" || status === "forbidden") void refresh();
+          else setRetry(value => value + 1);
+        }}>Retry</Button>}
+        {status !== "anonymous" && <Button variant="outline-secondary" onClick={signOut}>Log out</Button>}
+      </div>}
+    </Container>
   );
 }

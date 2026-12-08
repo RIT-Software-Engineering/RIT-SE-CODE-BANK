@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { API_BASE, AUTH_BASE } from "../utils/api.js";
+import { API_BASE } from "../utils/api.js";
 import { logout } from "../utils/auth.js";
 import { homeForUser } from "../utils/roles.js";
 
@@ -14,7 +14,7 @@ export function AuthProvider({children}) {
         request.current = controller;
         setSession(current => current.user ? current : {user: null, status: "loading"});
         try {
-            const response = await fetch(`${AUTH_BASE.replace(/\/$/, "")}/me`, {
+            const response = await fetch(`${API_BASE.replace(/\/$/, "")}/auth/me`, {
                 credentials: "include", cache: "no-store", signal: controller.signal
             });
             if (controller.signal.aborted) return;
@@ -57,10 +57,11 @@ export function AuthProvider({children}) {
         return () => window.clearTimeout(timer);
     }, [session.user, refresh]);
 
-    const signOut = useCallback(() => {
+    const signOut = useCallback(async () => {
         request.current?.abort();
-        setSession({user: null, status: "anonymous"});
-        logout();
+        setSession({user: null, status: "loading"});
+        try {await logout();}
+        catch {setSession({user: null, status: "error"});}
     }, []);
 
     // Discard mounted views and cached data when the verified account changes.
