@@ -62,6 +62,12 @@ const {
   deleteCoverLetter,
   checkResumeDeleteStatus,
   sendOfferToCandidate,
+  getApplicationNote,
+  updateApplicationNote,
+  checkUserAvailability,
+  getCandidateFavorites,
+  addCandidateFavorite,
+  removeCandidateFavorite,
 } = require('../database/query_db');
 
 // =============================================================================
@@ -485,6 +491,38 @@ router.delete('/applications/:username', async (req, res) => {
 });
 
 /**
+ * @route   GET /applications/notes/:applicationId
+ * @desc    Retrieves the stored application note. Returns an empty string if the entry does not exist.
+ */
+router.get('/applications/notes/:applicationId', async (req, res) => {
+  try {
+    const { applicationId } = req.params;
+    const note = await getApplicationNote(parseInt(applicationId, 10));
+    res.status(200).json(note);
+  } catch (error){
+    console.error("Error in getting application note.", error);
+    res.status(500).json({ error: 'An error occurred while getting application notes.'});
+  }
+});
+
+/**
+ * @route   PUT /applications/notes/:applicationId
+ * @desc    Sets the application note for the application. Creates a new entry if one does not exist.
+ */
+router.put('/applications/notes/:applicationId', async (req, res) => {
+  try {
+    const { applicationId } = req.params;
+    const { newNote } = req.body;
+    const note = await updateApplicationNote(parseInt(applicationId, 10),newNote)
+    res.status(200).json(note)
+  } catch (error){
+    console.error("Error in updating application note.", error);
+    res.status(500).json({ error: 'An error occurred while updating application notes.'});
+  }
+});
+
+
+/**
  * @route   GET /ta-portal-api/db/candidate/:username/hired-status
  * @desc    Retrieves the hired status of a candidate for a specific semester.
  * @access  Public
@@ -535,15 +573,12 @@ router.put('/applications/:id', async (req, res) => {
       return res.status(400).json({ error: 'Invalid application id.' });
     }
 
-    // Comments can be optional, so we'll provide a default if not present.
-    const commentText = comments || 'The status has been updated for this application.';
-
     // 2. Call the backend function with the validated data.
     const updatedApplication = await changeCandidateApplicationStatus(
       author,
       numericApplicationId,
       status,
-      commentText
+      comments
     );
 
     // 3. Send a success response with the updated data.
@@ -721,32 +756,24 @@ router.get("/positions/:id/is-full", async (req, res) => {
  * @body    {string} candidateUsername - The username of the candidate to hire.
  * @body    {string} applicationId - The ID of the application record.
  * @body    {string} jobPositionId - The ID of the job position.
- * @body    {number} employeeId - The employee ID to assign.
- * @body    {Object} commentData - Comment data for the hiring action.
+ * @body    {Object} messageData - Comment data for the hiring action.
  * @returns {Object} The updated application record.
  */
 router.post("/hire", async (req, res) => {
   try {
-    const { candidateUsername, applicationId, jobPositionId, employeeId, commentData } = req.body;
+    const { candidateUsername, applicationId, jobPositionId, messageData } = req.body;
 
     // Validate required fields
-    if (!candidateUsername || !applicationId || !jobPositionId || !employeeId || !commentData) {
+    if (!candidateUsername || !applicationId || !jobPositionId || !messageData) {
       return res.status(400).json({ 
-        error: "Missing required fields: candidateUsername, applicationId, jobPositionId, employeeId, and commentData are all required." 
+        error: "Missing required fields: candidateUsername, applicationId, jobPositionId, and messageData are all required." 
       });
     }
 
-    // Validate commentData structure
-    if (!commentData.author || !commentData.comment) {
+    // Validate messageData structure
+    if (!messageData.author) {
       return res.status(400).json({ 
-        error: "commentData must contain 'author' and 'comment' fields." 
-      });
-    }
-
-    // Validate employeeId is a number
-    if (typeof employeeId !== 'number' || isNaN(employeeId)) {
-      return res.status(400).json({ 
-        error: "employeeId must be a valid number." 
+        error: "messageData must contain 'author' field." 
       });
     }
 
@@ -754,8 +781,7 @@ router.post("/hire", async (req, res) => {
       candidateUsername, 
       parseInt(applicationId), 
       jobPositionId, 
-      employeeId, 
-      commentData
+      messageData
     );
     
     res.status(200).json(updatedApplication);
@@ -774,6 +800,45 @@ router.post("/hire", async (req, res) => {
 // =============================================================================
 // USER & PROFILE ROUTES
 // =============================================================================
+/**
+ * @route   POST /ta-portal-api/db/user-availability
+ * @desc    Checks to see if a new user is able to be created with the given information. Used mainly for sign up to avoid collision without sending the users all user data.
+ * @body    {Object} fields - a dictionary containing any number of entries of user information such as username, email, and uid
+ * @returns {Object} a dictionary with an available entry that is true when none of the fields are taken and false otherwise. A takenFields entry with a list of which entries were already taken.
+ */
+router.post('/user-availability', async (req, res) => {
+  try{
+    const fields = req.body;
+    const results = await checkUserAvailability(fields);
+
+    return res.json(results);
+  } catch{
+    console.error(error);
+    return res.status(500).json({
+      available: false,
+      takenFields: ["server_error"],
+    });
+  }
+})
+
+/**
+ * @route   POST /ta-portal-api/db/dev-users
+ * @desc    Returns all users only if the login mode is set to dev. This allows the frontend to get sensitive information but only when the backend login mode is also set to dev mode.
+ * @returns {Promise<Array>} A promise that resolves to an array of all user objects.
+ */
+router.get('/dev-users', async (req, res) => {
+  try{
+    if (process.env.LOGIN_MODE.toLowerCase() === 'dev'){
+      const users = await getAllUsers();
+      res.status(200).json(users);
+    } else{
+      return res.status(403).json({error: "Dev login disabled"});
+    }
+  } catch (error) {
+    console.error('Error in /dev-users route:', error);
+    res.status(500).json({ error: 'Failed to retrieve dev users.' });
+  }
+})
 
 /**
  * @route   GET /ta-portal-api/db/users
@@ -1177,6 +1242,49 @@ router.delete('/resume/:resumeId', async (req, res) => {
   }
 });
 
+
+  // Load a candidate's favorite position IDs.
+  router.get("/favorites/:username", async (req, res) => {
+    try {
+      const favorites = await getCandidateFavorites(req.params.username);
+      res.status(200).json(favorites);
+    } catch (error) {
+      console.error("Failed to load favorites:", error);
+      res.status(500).json({ error: "Failed to load favorites." });
+    }
+  });
+
+  // Add a position to favorites.
+  router.put("/favorites/:username/:positionId", async (req, res) => {
+    try {
+      await addCandidateFavorite(
+        req.params.username,
+        req.params.positionId
+      );
+
+      res.status(200).json({ message: "Position favorited." });
+    } catch (error) {
+      console.error("Failed to add favorite:", error);
+      res.status(500).json({ error: "Failed to add favorite." });
+    }
+  });
+
+  // Remove a position from favorites.
+  router.delete("/favorites/:username/:positionId", async (req, res) => {
+    try {
+      await removeCandidateFavorite(
+        req.params.username,
+        req.params.positionId
+      );
+
+      res.status(200).json({
+        message: "Position removed from favorites.",
+      });
+    } catch (error) {
+      console.error("Failed to remove favorite:", error);
+      res.status(500).json({ error: "Failed to remove favorite." });
+    }
+  });
 // =============================================================================
 // GENERAL & UTILITY ROUTES
 // =============================================================================

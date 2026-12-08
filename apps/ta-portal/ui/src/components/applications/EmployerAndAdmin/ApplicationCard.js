@@ -5,8 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { getStatusChipColor } from "@/utils/applicationUtils";
 import ViewableApplicationForm from "../ViewableApplicationForm";
-import ViewableNoteForm from "../../notes/ViewableNoteForm";
-import EditableNoteForm from "@/components/notes/EditableNoteForm";
+import StateUpdateForm from "@/components/jobHistory/StateUpdateForm";
 import {
   updateCandidateApplicationStatus,
   getCandidateHiredStatus,
@@ -38,6 +37,8 @@ import {
   MoreVert as EllipsisVerticalIcon,
   Article as DocumentIcon
 } from '@mui/icons-material';
+import ApplicationNoteForm from "@/components/jobHistory/ApplicationNoteForm";
+import ViewHistoryForm from "../../jobHistory/ViewHistoryForm";
 
 /**
  * ApplicationCard component for displaying and managing a candidate's job application for the employer/admin.
@@ -65,7 +66,7 @@ export default function ApplicationCard({
 }) {
   const { showNotification } = useNotification();
   const [isViewingApplication, setIsViewingApplication] = useState(false);
-  const [isViewingNotes, setIsViewingNotes] = useState(false);
+  const [isViewingHistory, setisViewingHistory] = useState(false);
   const [anchorEl, setAnchorEl] = useState(null);
 
   const [modalState, setModalState] = useState({
@@ -85,6 +86,8 @@ export default function ApplicationCard({
 
   const statusColor = getStatusChipColor(jobApplicationStatus);
 
+  const [isEditingNote, setIsEditingNote] = useState(false);
+
   const handleMenuClick = (event) => {
     setAnchorEl(event.currentTarget);
   };
@@ -92,6 +95,15 @@ export default function ApplicationCard({
   const handleMenuClose = () => {
     setAnchorEl(null);
   };
+
+  const handleOpenNoteEdit = () => {
+    setIsEditingNote(true);
+    handleMenuClose();
+  }
+
+  const handleCloseNoteEdit = () => {
+    setIsEditingNote(false);
+  }
 
   const handleOpenUpdateModal = (status, title) => {
     setModalState({ isOpen: true, status, title });
@@ -181,7 +193,7 @@ export default function ApplicationCard({
     }
   };
 
-  const handleConfirmUpdate = async (note) => {
+  const handleConfirmUpdate = async (message) => {
     setIsProcessingUpdate(true);
     try {
       let fullName = `${currentUser.fname} ${currentUser.lname}`;
@@ -189,7 +201,7 @@ export default function ApplicationCard({
         fullName,
         id,
         modalState.status,
-        note
+        message
       );
       showNotification(
         `Application status successfully updated to "${modalState.status?.replace(
@@ -252,12 +264,10 @@ export default function ApplicationCard({
                   {application.candidateFName} {application.candidateLName}
                   {currentUser.role === 'EMPLOYER' && ` (${application.candidatePronouns})`}
                   {' | '}
-                  <MuiLink component={Link} href={`/Messaging/${encodeURIComponent(application.candidateEmail)}`} underline="hover">
-                    {application.candidateEmail}
-                  </MuiLink>
+                  {application.candidateEmail}
                 </Typography>
                 <Typography color="text.secondary" fontWeight="medium">
-                  Professor: {jobPosition.employer?.user?.fname} {jobPosition.employer?.user?.lname}
+                  Instructor: {jobPosition.employer?.user?.fname} {jobPosition.employer?.user?.lname}
                 </Typography>
                 <Typography color="text.secondary">
                   UID: {application.candidateUID}
@@ -267,54 +277,31 @@ export default function ApplicationCard({
                 </Typography>
               </Box>
             </Box>
-            <IconButton onClick={handleMenuClick} disabled={isCheckingHiredStatus}>
-              {isCheckingHiredStatus ? <CircularProgress size={24} /> : <EllipsisVerticalIcon />}
-            </IconButton>
-            <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={handleMenuClose}>
-              <MenuItem onClick={() => { setIsViewingApplication(true); handleMenuClose(); }}>View Application</MenuItem>
-              <MenuItem onClick={() => { setIsViewingNotes(true); handleMenuClose(); }}>View Notes</MenuItem>
-
-              {showActionMenuItems && <Divider />}
-
-              {showHireOption && (
-                <MenuItem onClick={() => { if (onHire) onHire(); handleMenuClose(); }} sx={{ color: 'success.main' }}>Hire Candidate</MenuItem>
-              )}
-              {showRejectOption && (
-                <MenuItem onClick={() => handleOpenUpdateModal("REJECTED", "Reject Application")} sx={{ color: 'error.main' }}>Reject Application</MenuItem>
-              )}
-              {showInterviewOption && (
-                <MenuItem onClick={() => handleOpenUpdateModal("INTERVIEW", "Select for Interview")}>Select for Interview</MenuItem>
-              )}
-              {showOfferOption && (
-                <MenuItem onClick={handleOfferPosition}>Offer Position</MenuItem>
-              )}
-            </Menu>
           </Box>
 
           <Divider sx={{ my: 2 }} />
 
           <Grid container spacing={2}>
             {resume?.id && (
-              <Grid item xs={12} sm={6}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Typography variant="body2" color="text.secondary">Resume</Typography>
-                  <DocumentIcon fontSize="small" />
-                </Box>
-                <Typography
-                  sx={{
-                    color: 'primary.main',
-                    textDecoration: 'underline',
-                    cursor: 'pointer',
-                    '&:hover': {
-                      textDecoration: 'none',
-                    }
-                  }}
-                  onClick={() => handleResumeClick(resume.id)}
-                >
-                  {resume.name}
-                </Typography>
-              </Grid>
-            )}
+            <Grid item xs={12} sm={6}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant="body2" color="text.secondary">Resume</Typography>
+                <DocumentIcon fontSize="small" />
+              </Box>
+              <Typography
+                sx={{
+                  color: 'primary.main',
+                  textDecoration: 'underline',
+                  cursor: 'pointer',
+                  '&:hover': {
+                    textDecoration: 'none',
+                  }
+                }}
+                onClick={()=> handleResumeClick(resume?.id)}
+              >
+                {resume?.name}
+              </Typography>
+            </Grid>)}
             {coverLetter?.id && (
               <Grid item xs={12} sm={6}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -373,24 +360,46 @@ export default function ApplicationCard({
           <Box sx={{ display: "flex", justifyContent: "space-between" }}>
             <Grid container spacing={2}>
               <Grid item xs={12} sm={6}>
-                <Button variant="outlined" onClick={() => { setIsViewingApplication(true); handleMenuClose(); }}>View Application</Button>
+                <Button variant="outlined" onClick={() => { setIsViewingApplication(true); handleMenuClose(); }}>
+                  Application Details
+                </Button>
               </Grid>
-              <Button variant="outlined" onClick={() => { setIsViewingNotes(true); handleMenuClose(); }}>View Notes</Button>
+              <Grid item xs={12} sm={6}>
+                <Button variant="outlined" onClick={() => { setisViewingHistory(true); handleMenuClose(); }}>
+                  Application History
+                </Button>
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <Button variant="outlined" onClick={() => { handleOpenNoteEdit(); handleMenuClose(); }}>
+                  Private Notes
+                </Button>
+              </Grid>
               {showInterviewOption && (
                 <Grid item xs={12} sm={6}>
-                  <Button variant="outlined" onClick={() => handleOpenUpdateModal("INTERVIEW", "Select for Interview")}>Select for Interview</Button>
-                </Grid>)}
-              {showHireOption && (
-                <Grid item xs={12} sm={6}>
-                  <Button variant="outlined" onClick={() => { if (onHire) onHire(); handleMenuClose(); }} >Hire Candidate</Button>
+                  <Button variant="outlined" onClick={() => handleOpenUpdateModal("INTERVIEW", "Select for Interview")}>
+                    Select for Interview
+                  </Button>
                 </Grid>
               )}
-              {showOfferOption && (<Grid item xs={12} sm={6}>
-                <Button variant="outlined" onClick={handleOfferPosition}>Offer Position</Button>
-              </Grid>)}
+              {showHireOption && (
+                <Grid item xs={12} sm={6}>
+                  <Button variant="outlined" onClick={() => { if (onHire) onHire(); handleMenuClose(); }} >
+                    Hire Candidate
+                  </Button>
+                </Grid>
+              )}
+              {showOfferOption && (
+                <Grid item xs={12} sm={6}>
+                  <Button variant="outlined" onClick={handleOfferPosition}>
+                    Offer Position
+                  </Button>
+                </Grid>
+              )}
               {showRejectOption && (
                 <Grid item xs={12} sm={6} >
-                  <Button sx={{ height: 36, whiteSpace: "nowrap" }} variant="contained" color="error" onClick={() => handleOpenUpdateModal("REJECTED", "Reject Application")} >Reject Application</Button>
+                  <Button  sx = {{ height: 36,  whiteSpace: "nowrap" }} variant="contained" color="error" onClick={() => handleOpenUpdateModal("REJECTED", "Reject Application")} >
+                    Reject Application
+                  </Button>
                 </Grid>
               )}
             </Grid>
@@ -406,24 +415,33 @@ export default function ApplicationCard({
         />
       )}
 
-      {isViewingNotes && (
-        <ViewableNoteForm
+      {isViewingHistory && (
+        <ViewHistoryForm
           foreignKey={application.id}
           foreignTableName="JobPositionApplicationHistory"
-          itemTitle="Application Note History"
-          itemSubtitle={jobPosition.course.name}
+          itemTitle="Application History"
+          itemSubtitle="History of Status Changes to this Application"
           statusEnumMap={applicationStatusEnumToString}
           userRole={currentUser.role}
-          onClose={() => setIsViewingNotes(false)}
+          onClose={() => setisViewingHistory(false)}
         />
       )}
 
-      <EditableNoteForm
+      <StateUpdateForm
         isOpen={modalState.isOpen}
         onClose={handleCloseUpdateModal}
         onConfirm={handleConfirmUpdate}
         title={modalState.title}
         isProcessing={isProcessingUpdate}
+        applicationId={application.id}
+        textPrompt="Include a custom message for the candidate (optional):"
+      />
+
+      <ApplicationNoteForm
+        isOpen={isEditingNote}
+        onClose={handleCloseNoteEdit}
+        isProcessing={isProcessingUpdate}
+        applicationId={application.id}
       />
 
       <ConfirmationModal

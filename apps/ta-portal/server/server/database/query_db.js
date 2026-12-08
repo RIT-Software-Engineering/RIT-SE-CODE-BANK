@@ -498,6 +498,49 @@ async function updateJobPositionStatus(jobId, status, commentData) {
   }
 }
 
+// --- Application Notes ---
+/**
+ * Updates the note for a given application or creates one if it does not exist.
+ * @param {Number} applicationId 
+ * @param {String} note 
+ * @returns {Promise<object>} A promise that resolves to the new application note
+ */
+async function updateApplicationNote(applicationId, note) {
+  try {
+    return prisma.applicationNote.upsert({
+      where: { applicationId: applicationId },
+      update: { note: note },
+      create: {
+        note: note,
+        applicationId: applicationId
+      }
+    });
+  }catch (error) {
+    console.error(`Failed to upsert application note:`, error);
+    throw new Error(`Could not upsert application note.`)
+  }
+}
+
+/**
+ * Gets the note from the matching application.
+ * @param {Number} applicationId 
+ * @returns {Promise<object>} A promise that resolves to the application note
+ */
+async function getApplicationNote(applicationId) {
+  try {
+    const note = await prisma.applicationNote.findUnique({
+      where: { applicationId: applicationId },
+    });
+    if (note){
+      return note.note; // Succesfully Contains the correct text
+    }
+    return "";
+  }catch (error) {
+    console.error(`Failed to get application note:`, error);
+    throw new Error(`Could not get application note.`)
+  }
+}
+
 // --- JOB APPLICATIONS ---
 /**
  * Creates a new job application record for a candidate.
@@ -1004,7 +1047,7 @@ async function changeCandidateApplicationStatus(
           author,
           foreignKey: String(applicationId),
           status,
-          comment: comments || `Status changed to ${status}`,
+          comment: comments || `No message provided`,
           timestamp: new Date(),
         },
       });
@@ -1053,90 +1096,90 @@ async function changeCandidateApplicationStatus(
     // All application status changes use the same event name
     const eventType = "application_status_changed";
 
-    {
-      const candidateUserId = String(candidateEmail).split('@', 1)[0].toLowerCase();
-      await dispatchTemplated(candidateUserId, {
+  {
+    const candidateUserId = String(candidateEmail).split('@', 1)[0].toLowerCase();
+    await dispatchTemplated(candidateUserId, {
+      event: eventType,
+      role: 'candidate',
+      userEmail: candidateEmail,
+      subject: 'TA Application Status Update',
+      context: {
+        recipient: { name: candidateName, email: candidateEmail },
+        item: { id: details.jobPositionId, title: details.courseName, ownerName: details.instructorName, ownerEmail: details.instructorEmail },
+        status: { new: status },
+        comment: comments || "",
+        flags: { hired: status === 'HIRED', acceptedOffer: status === 'ACCEPTED_OFFER' },
+        cta: { url: await buildAppLink({ jobPositionId: details.jobPositionId, applicationId }) },
+        appName: 'TA Portal',
+      }
+    });
+  }
+
+  // Employer confirmation (status change)
+  try {
+    const employerEmail = details.instructorEmail;
+    if (employerEmail) {
+      const employerUserId = String(employerEmail).split('@', 1)[0].toLowerCase();
+      await dispatchTemplated(employerUserId, {
         event: eventType,
-        role: 'candidate',
-        userEmail: candidateEmail,
+        role: 'employer',
+        userEmail: employerEmail,
         subject: 'TA Application Status Update',
         context: {
-          recipient: { name: candidateName, email: candidateEmail },
-          item: { id: details.jobPositionId, title: details.courseName, ownerName: details.instructorName, ownerEmail: details.instructorEmail },
+          // generic
+          recipient: { name: details.instructorName, email: employerEmail },
+          item: {
+            id: details.jobPositionId,
+            title: details.courseName,
+            ownerName: details.instructorName,
+            ownerEmail: employerEmail,
+            candidateName: details.candidateName,
+            candidateEmail: details.candidateEmail,
+          },
           status: { new: status },
-          comment: comments,
+          comment: comments || "",
           flags: { hired: status === 'HIRED', acceptedOffer: status === 'ACCEPTED_OFFER' },
           cta: { url: await buildAppLink({ jobPositionId: details.jobPositionId, applicationId }) },
           appName: 'TA Portal',
-        }
+        },
       });
     }
+  } catch (e) {
+    console.error('Employer notify (status change) failed:', e && e.message);
+  }
 
-    // Employer confirmation (status change)
+  // Admins should be notified when a candidate accepts an offer
+  if (status === 'ACCEPTED_OFFER') {
     try {
-      const employerEmail = details.instructorEmail;
-      if (employerEmail) {
-        const employerUserId = String(employerEmail).split('@', 1)[0].toLowerCase();
-        await dispatchTemplated(employerUserId, {
-          event: eventType,
-          role: 'employer',
-          userEmail: employerEmail,
+      const adminEmails = (await getAdminEmails()) || [];
+      // Do not send admin emails to the instructor/employer
+      const adminList = adminEmails.filter(e => e && e.toLowerCase() !== String(details.instructorEmail || '').toLowerCase());
+      for (const adminEmail of adminList) {
+        const adminUserId = String(adminEmail).split('@', 1)[0].toLowerCase();
+        await dispatchTemplated(adminUserId, {
+          event: 'admin_hire_notification',
+          role: 'admin',
+          userEmail: adminEmail,
           subject: 'TA Application Status Update',
           context: {
             // generic
-            recipient: { name: details.instructorName, email: employerEmail },
-            item: {
-              id: details.jobPositionId,
-              title: details.courseName,
-              ownerName: details.instructorName,
-              ownerEmail: employerEmail,
-              candidateName: details.candidateName,
-              candidateEmail: details.candidateEmail,
-            },
+            recipient: { email: adminEmail },
+            item: { id: details.jobPositionId, title: details.courseName, ownerName: details.instructorName },
             status: { new: status },
-            comment: comments,
-            flags: { hired: status === 'HIRED', acceptedOffer: status === 'ACCEPTED_OFFER' },
+            comment: comments || "",
+            flags: { acceptedOffer: true },
             cta: { url: await buildAppLink({ jobPositionId: details.jobPositionId, applicationId }) },
             appName: 'TA Portal',
           },
         });
       }
     } catch (e) {
-      console.error('Employer notify (status change) failed:', e && e.message);
+      console.error('Admin notify (ACCEPTED_OFFER) failed:', e && e.message);
     }
-
-    // Admins should be notified when a candidate accepts an offer
-    if (status === 'ACCEPTED_OFFER') {
-      try {
-        const adminEmails = (await getAdminEmails()) || [];
-        // Do not send admin emails to the instructor/employer
-        const adminList = adminEmails.filter(e => e && e.toLowerCase() !== String(details.instructorEmail || '').toLowerCase());
-        for (const adminEmail of adminList) {
-          const adminUserId = String(adminEmail).split('@', 1)[0].toLowerCase();
-          await dispatchTemplated(adminUserId, {
-            event: 'admin_hire_notification',
-            role: 'admin',
-            userEmail: adminEmail,
-            subject: 'TA Application Status Update',
-            context: {
-              // generic
-              recipient: { email: adminEmail },
-              item: { id: details.jobPositionId, title: details.courseName, ownerName: details.instructorName },
-              status: { new: status },
-              comment: comments,
-              flags: { acceptedOffer: true },
-              cta: { url: await buildAppLink({ jobPositionId: details.jobPositionId, applicationId }) },
-              appName: 'TA Portal',
-            },
-          });
-        }
-      } catch (e) {
-        console.error('Admin notify (ACCEPTED_OFFER) failed:', e && e.message);
-      }
-    }
-  } catch (e) {
-    console.error("Slack notify (status change) failed:", e.message);
   }
+} catch (e) {
+  console.error("Slack notify (status change) failed:", e.message);
+}
 
   return updatedApp;
 }
@@ -1164,10 +1207,9 @@ async function changeCandidateApplicationStatus(
  * @param {string} candidateUsername - The username of the candidate being hired.
  * @param {number} applicationId - The ID of the candidate's job application.
  * @param {string} jobPositionId - The ID of the job position being filled.
- * @param {number} employeeId - The unique ID for the employee record.
- * @param {Object} commentData - Metadata for the hiring comment.
- * @param {string} commentData.author - Who performed the hiring action.
- * @param {string} commentData.comment - Context about the hiring action.
+ * @param {Object} messageData - Metadata for the hiring comment.
+ * @param {string} messageData.author - Who performed the hiring action.
+ * @param {string} messageData.comment - Context about the hiring action.
  * @returns {Promise<Object>} - The updated job application record.
  *
  * @throws {Error} If any DB operation fails (e.g., application/position not found).
@@ -1176,8 +1218,7 @@ async function hireCandidateForJobPosition(
   candidateUsername,
   applicationId,
   jobPositionId,
-  employeeId,
-  commentData
+  messageData
 ) {
   try {
     // =====================================================
@@ -1195,10 +1236,10 @@ async function hireCandidateForJobPosition(
     await prisma.comment.create({
       data: {
         foreignTableName: "JobPositionApplicationHistory",
-        author: commentData.author,
+        author: messageData.author,
         foreignKey: String(applicationId),
         status: "HIRED",
-        comment: commentData.comment,
+        comment: messageData.comment || "No message provided",
         timestamp: new Date(),
       },
     });
@@ -1206,7 +1247,7 @@ async function hireCandidateForJobPosition(
     // =====================================================
     // 3) Promote candidate to EMPLOYEE role
     // =====================================================
-    await prisma.user.update({
+    const user = await prisma.user.update({
       where: { username: candidateUsername },
       data: { role: "EMPLOYEE" },
     });
@@ -1215,13 +1256,13 @@ async function hireCandidateForJobPosition(
     // 4) Ensure Employee record exists & is ACTIVE
     // =====================================================
     await prisma.employee.upsert({
-      where: { id: employeeId },
+      where: { id: user.uid },
       update: {
         employeeStatus: "ACTIVE",
         username: candidateUsername,
       },
       create: {
-        id: employeeId,
+        id: user.uid,
         username: candidateUsername,
         employeeStatus: "ACTIVE",
       },
@@ -1230,13 +1271,21 @@ async function hireCandidateForJobPosition(
     // =====================================================
     // 5) Add JobPositionHistory record
     // =====================================================
-    await prisma.jobPositionHistory.create({
-      data: {
+    const existingEmployment = await prisma.jobPositionHistory.findFirst({ //Check if the candidate is already employed for this position
+      where: {
         jobPositionId,
-        employeeId,
-        jobPositionHistoryStatus: "ACTIVE",
+        employeeId: user.uid,
       },
     });
+    if(!existingEmployment) {
+      await prisma.jobPositionHistory.create({
+        data: {
+          jobPositionId,
+          employeeId: user.uid,
+          jobPositionHistoryStatus: "ACTIVE",
+        },
+      });
+    }
 
     // =====================================================
     // 6) Check if position is full (max TAs reached)
@@ -1270,7 +1319,7 @@ async function hireCandidateForJobPosition(
       await prisma.comment.create({
         data: {
           foreignTableName: "JobPosition",
-          author: commentData.author,
+          author: messageData.author,
           foreignKey: String(jobPositionId),
           status: "ACTIVE",
           comment:
@@ -1302,7 +1351,7 @@ async function hireCandidateForJobPosition(
               recipient: { name: candidateName, email: candidateEmail },
               item: { id: jobPositionId, title: jobPosition.course?.name, ownerName: `${jobPosition.employer.user.fname} ${jobPosition.employer.user.lname}` },
               status: { new: 'HIRED' },
-              comment: commentData?.comment,
+              comment: messageData?.comment || "",
               flags: { hired: true },
               cta: { url: await buildAppLink({ jobPositionId, applicationId }) },
               appName: 'TA Portal',
@@ -1331,7 +1380,7 @@ async function hireCandidateForJobPosition(
                   candidateEmail: candidateEmail,
                 },
                 status: { new: 'HIRED' },
-                comment: commentData?.comment,
+                comment: messageData?.comment || "",
                 flags: { hired: true },
                 cta: { url: await buildAppLink({ jobPositionId, applicationId }) },
                 appName: 'TA Portal',
@@ -1359,7 +1408,7 @@ async function hireCandidateForJobPosition(
                 recipient: { email: adminEmail },
                 item: { id: jobPositionId, title: jobPosition.course?.name, ownerName: `${jobPosition.employer.user.fname} ${jobPosition.employer.user.lname}` },
                 status: { new: 'HIRED' },
-                comment: commentData?.comment,
+                comment: messageData?.comment,
                 flags: { hired: true },
                 cta: { url: await buildAppLink({ jobPositionId, applicationId }) },
                 appName: 'TA Portal',
@@ -1754,6 +1803,16 @@ async function getCandidateApplicationsAsEmployer(
           }
         },
       },
+      employer: {
+        select: { 
+          user: {
+            select: {
+              fname: true,
+              lname: true
+            }
+          } 
+        }
+      }
     },
   });
 
@@ -1920,6 +1979,50 @@ async function isJobPositionFull(jobPositionId) {
   );
 }
 
+// Return the candidate's favorite position IDs.
+async function getCandidateFavorites(username) {
+  const candidate = await prisma.candidate.findUnique({
+    where: { username },
+    select: {
+      favoritePositions: {
+        select: { id: true },
+      },
+    },
+  });
+
+  if (!candidate) {
+    throw new Error("Candidate not found.");
+  }
+
+  return candidate.favoritePositions.map((position) => position.id);
+}
+
+  // Add a position to favorites.
+  async function addCandidateFavorite(username, positionId) {
+    await prisma.candidate.update({
+      where: { username },
+      data: {
+        favoritePositions: {
+          connect: { id: positionId },
+        },
+      },
+      select: { username: true },
+    });
+  }
+
+  // Remove a position from favorites.
+  async function removeCandidateFavorite(username, positionId) {
+    await prisma.candidate.update({
+      where: { username },
+      data: {
+        favoritePositions: {
+          disconnect: { id: positionId },
+        },
+      },
+      select: { username: true },
+    });
+}
+
 // =============================================================================
 // USER & PROFILE MANAGEMENT
 // =============================================================================
@@ -1935,6 +2038,65 @@ async function getAllUsers() {
     throw error;
   }
 }
+
+/**
+ * Checks to see if any provided fields are taken by an existing user.
+ * @param {Object} fields - a dictionary containing any number of entries of user information such as username, email, and uid
+ * @returns a dictionary with an available entry that is true when none of the fields are taken and false otherwise. A takenFields entry with a list of which entries were already taken.
+ */
+async function checkUserAvailability(fields){
+  try{
+    const {username, email, uid} = fields;
+    const takenFields = [];
+
+    // Build dynamic checks
+    const checks = [];
+
+    if (username) {
+      checks.push(
+        prisma.user.findUnique({
+          where: { username: username }
+        }).then((user) => {
+          if (user) takenFields.push("username");
+        })
+      );
+    }
+
+    if (email) {
+      checks.push(
+        prisma.user.findFirst({
+          where: { email: email }
+        }).then((user) => {
+          if (user) takenFields.push("email");
+        })
+      );
+    }
+
+    if (uid) {
+      checks.push(
+        prisma.user.findFirst({
+          where: { uid: uid }
+        }).then((user) => {
+          if (user) takenFields.push("uid");
+        })
+      );
+    }
+
+    // Run all checks in parallel
+    await Promise.all(checks);
+
+    const available = takenFields.length === 0;
+
+    return {
+      available,
+      takenFields
+    }
+  } catch(e){
+    console.error(e);
+    throw e;
+  }
+}
+
 
 /**
  * Retrieves a user by their username.
@@ -3041,6 +3203,7 @@ module.exports = {
   deleteCoverLetter,
   checkResumeDeleteStatus,
   getAllUsers,
+  checkUserAvailability,
   getAllCourses,
   createJobPosition,
   updateJobPosition,
@@ -3060,6 +3223,11 @@ module.exports = {
   getApplicationDetailsForNotify,
   getUserNotificationPreferences,
   upsertUserNotificationPreferences,
+  updateApplicationNote,
+  getApplicationNote,
+  getCandidateFavorites,
+  addCandidateFavorite,
+  removeCandidateFavorite,
   sendOfferToCandidate,
 };
 

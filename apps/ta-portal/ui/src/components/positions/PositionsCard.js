@@ -14,11 +14,11 @@ import {
 } from '@/constants/gradeConstants';
 import PositionTracker from './EmployerAndAdmin/PositionTracker';
 import ViewablePositionForm from './EmployerAndAdmin/ViewablePositionForm';
-import ViewableNoteForm from '../notes/ViewableNoteForm';
 import { positionStatusEnumToString } from '@/constants/positionStatusConstants';
 import SendPositionModal from './EmployerAndAdmin/SendPositionModal';
 
 import {
+  Checkbox,
   Box,
   Button,
   CircularProgress,
@@ -29,8 +29,6 @@ import {
   Paper,
   Tooltip,
   Typography,
-  Grid,
-  GridItem,
   List,
   ListItem,
   ListItemIcon,
@@ -44,7 +42,10 @@ import {
   AccessTime as ClockIcon,
   LocationOn as LocationIcon,
   Person,
+  Star,
+  StarBorder,
 } from '@mui/icons-material';
+import ViewHistoryForm from '../jobHistory/ViewHistoryForm';
 
 /**
  * A Requirement component to show a single requirement.
@@ -86,6 +87,8 @@ export default function PositionsCard({
   showTracker,
   onCopy,
   showSendOffer,
+  isFavorited = false,
+  onFavoriteToggle
 }) {
   const { currentUser, refreshUserProfile } = useAuth();
   const { showNotification } = useNotification();
@@ -214,6 +217,7 @@ const sendJob = async () => {
           <MenuItem onClick={() => { setIsViewingDetails(true); handleMenuClose(); }}>View Details</MenuItem>
           <MenuItem onClick={() => { setIsViewingNotes(true); handleMenuClose(); }}>View Notes</MenuItem>
           {(status=='OPEN' &&showSendOffer)&&<MenuItem onClick={() => { setIsSendingJob(true); handleMenuClose(); }} >Send Offer Directly To Student</MenuItem>}
+          <MenuItem onClick={() => { setIsViewingNotes(true); handleMenuClose(); }}>View Position History</MenuItem>
           {(onReactivate || onOnHold || onInactive) && <Divider />}
           {(onOnHold && status !== 'ONHOLD') && (<MenuItem onClick={() => { onOnHold(position.id); handleMenuClose(); }}>Put Position on Hold </MenuItem>)}
           {(onInactive && status !== 'INACTIVE') && (<MenuItem onClick={() => { onInactive(position.id); handleMenuClose(); }}> Mark Position Inactive</MenuItem>)}
@@ -250,6 +254,23 @@ const sendJob = async () => {
             </Box>
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            {currentUser?.role === 'CANDIDATE' && (
+              <Tooltip title={isFavorited ? 'Remove from favorites' : 'Add to favorites'}>
+                <Checkbox
+                  icon={<StarBorder />}
+                  checkedIcon={<Star />}
+                  checked={isFavorited}
+                  onChange={(event) =>
+                    onFavoriteToggle?.(position.id, event.target.checked)
+                  }
+                  inputProps={{ 'aria-label': 'Favorite position' }}
+                  sx={{
+                    color: 'warning.main',
+                    '&.Mui-checked': { color: 'warning.main' },
+                  }}
+                />
+              </Tooltip>
+            )}
             {(currentUser?.role === 'ADMIN' || currentUser?.role === 'EMPLOYER') && <ActionsMenu />}
             {(currentUser?.role === 'CANDIDATE' || currentUser?.role === 'EMPLOYEE') && renderApplyButton()}
           </Box>
@@ -261,18 +282,19 @@ const sendJob = async () => {
           {position.course.description}
         </Typography>
         <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: { xs: 2, sm: 4 } }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary' }}>
+          {position.location&&(<Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary' }}>
             <LocationIcon sx={{ mr: 1 }} />
             <Typography variant="body2">{position.location}</Typography>
-          </Box>
+          </Box>)}
           <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary' }}>
             <Person sx={{ mr: 1 }} />
             <Typography variant="body2">
               {position.employer.user.fname} {position.employer.user.lname} ({position.employer.user.email})
             </Typography>
           </Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary' }}>
-            <ClockIcon sx={{ mr: 1 }} />
+          {position.jobSchedules.length!=0&&(
+            <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary' }}>
+              <ClockIcon sx={{ mr: 1 }} />
             <Box>
               {position.jobSchedules.map((slot, i) => (
                 <Typography key={i} variant="body2">
@@ -280,7 +302,7 @@ const sendJob = async () => {
                 </Typography>
               ))}
             </Box>
-          </Box>
+          </Box>)}
         </Box>
         {(currentUser?.role === 'CANDIDATE' || currentUser?.role === 'EMPLOYEE') && eligibilityDetails.details.length > 0 && (
           <Paper variant="outlined" sx={{ mt: 2, p: 2, bgcolor: 'action.hover' }}>
@@ -307,11 +329,11 @@ const sendJob = async () => {
         <ViewablePositionForm position={position} onClose={() => setIsViewingDetails(false)} />
       )}
       {isViewingNotes && (
-        <ViewableNoteForm
+        <ViewHistoryForm
           foreignKey={position.id}
           foreignTableName="JobPosition"
-          itemTitle="Position Note History"
-          itemSubtitle={position.course.name}
+          itemTitle="Position History"
+          itemSubtitle="Position State Changes"
           statusEnumMap={positionStatusEnumToString}
           userRole={currentUser.role}
           onClose={() => setIsViewingNotes(false)}

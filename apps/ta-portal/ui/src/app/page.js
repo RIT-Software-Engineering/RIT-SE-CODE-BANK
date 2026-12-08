@@ -1,12 +1,10 @@
 // src/app/page.js (root page)
 'use client';
 
-import { useState, useEffect } from "react";
-import { Box, CircularProgress, Container, Paper, Typography, useTheme } from "@mui/material";
+import { Box, Container, Paper, Typography, useTheme } from "@mui/material";
 import LandingDashboard from "@/components/dashboard/LandingDashboard";
 import HeroBanner from "@/components/HeroBanner";
 import { useAuth } from "@/contexts/AuthContext";
-import { getAllUsers } from "@/services/db-apis";
 import Link from "next/link";
 import { ArrowForward } from "@mui/icons-material";
 
@@ -21,41 +19,6 @@ import { ArrowForward } from "@mui/icons-material";
 export default function Home() {
   const { currentUser } = useAuth();
   const theme = useTheme();
-  const [users, setUsers] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  /**
-   * Fetch all users on component mount.
-   */
-  useEffect(() => {
-    async function fetchUsers() {
-      try {
-        const data = await getAllUsers();
-        setUsers(data);
-      } catch (err) {
-        console.error("Failed to fetch users:", err);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    fetchUsers();
-  }, []);
-
-  // Render a full-page loading spinner while initial data is being fetched
-  if (isLoading) {
-    return (
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          height: "100vh",
-        }}
-      >
-        <CircularProgress />
-      </Box>
-    );
-  }
 
   return (
     <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
@@ -87,8 +50,7 @@ export default function Home() {
               },
             }}
           >
-            Find <span className="orange-text">opportunities</span> to be a teaching assistant for the Software Engineering Department and{" "}
-            <span className="orange-text">manage</span> your teaching assistant responsibilities
+            Students can <span className="orange-text">find opportunities</span> to be a teaching assistant for the Software Engineering Department. Faculty and admin can <span className="orange-text">manage</span> job postings and <span className="orange-text">hire</span> teaching assistants.
           </Box>
         </Box>
       </Container>
@@ -165,7 +127,7 @@ export default function Home() {
                     mb: 1,
                   }}
                 >
-                  Find Open Positions
+                  Login
                 </Typography>
                 <Box sx={{ display: "flex", alignItems: "center", color: "primary.main" }}>
                   <Typography
@@ -175,7 +137,7 @@ export default function Home() {
                       mr: 1,
                     }}
                   >
-                    Login to explore opportunities
+                    Login or sign up here
                   </Typography>
                   <ArrowForward sx={{ fontSize: "1.2rem" }} />
                 </Box>

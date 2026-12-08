@@ -44,7 +44,7 @@ async function handleApiResponse(response) {
       })
     );
 
-    window.location.href = "/Error";
+    window.location.href = "/ta-portal/Error";
     // Throw the concise name (if present) or the message to keep console errors readable
     throw new Error(conciseName || errorMessage);
   }
@@ -78,8 +78,6 @@ export async function authenticateUser(username, password) {
     },
     body: JSON.stringify({ username, password }),
   });
-
-  print(response)
   return handleApiResponse(response);
 }
 
@@ -108,6 +106,50 @@ export async function resetPassword(username, newPassword) {
     body: JSON.stringify({ username, newPassword }),
   });
 
+  return handleApiResponse(response);
+}
+
+export async function checkUserAvailability(fields){
+  try{
+    const response = await fetch("/user-availability", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(fields)
+    });
+
+    return handleApiResponse(response);
+  } catch(e){
+    console.error("Availability check failed:",e);
+    return {
+      available: false,
+      takenFields: ["unknown_error"]
+    }
+  }
+}
+
+export async function getLoginMode() {
+  if (!BASE_API_URL || !DATABASE_API_EXTENSION) {
+    throw new Error(
+      "Backend API URL components (NEXT_PUBLIC_BASE_API_URL, NEXT_PUBLIC_DATABASE_API_EXTENSION) are not defined. Check your .env.local file."
+    );
+  }
+  const url = `${BASE_API_URL}/login-mode`;
+  const response = await fetch(url);
+  return handleApiResponse(response);
+}
+
+export async function getDevUsers() {
+  if (!BASE_API_URL || !DATABASE_API_EXTENSION) {
+    throw new Error(
+      "Backend API URL components (NEXT_PUBLIC_BASE_API_URL, NEXT_PUBLIC_DATABASE_API_EXTENSION) are not defined. Check your .env.local file."
+    );
+  }
+  const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/dev-users`;
+  console.log(`Fetching from ${url}`);
+
+  const response = await fetch(url);
   return handleApiResponse(response);
 }
 
@@ -737,6 +779,43 @@ export async function deleteApplication(candidateUsername, jobPositionId) {
 }
 
 // ====================================================================================
+// Application Notes
+// ====================================================================================
+
+/**
+ * Sets the note of an application.
+ * @param {Number} applicationId - ID of the target application
+ * @param {String} newNote - Note that will replace the old one
+ * @returns {Promise<object>} A promise that resolves to the updated application note.
+ */
+export async function setApplicationNote(applicationId,newNote) {
+  const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/applications/notes/${applicationId}`;
+  const response = await fetch(url, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      newNote
+    }),
+  });
+  return handleApiResponse(response);
+}
+
+/**
+ * Gets the note connected to the given application.
+ * @param {Number} applicationId - ID of the relevant Application
+ * @returns {Promise<object>} A promise that resolves to the updated application note.
+ */
+export async function getApplicationNote(applicationId){
+  const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/applications/notes/${applicationId}`;
+  const response = await fetch(url, {
+    method: "GET",
+  });
+  return handleApiResponse(response);
+}
+
+// ====================================================================================
 // Hiring & Employee Management
 // ====================================================================================
 
@@ -746,25 +825,23 @@ export async function deleteApplication(candidateUsername, jobPositionId) {
  * @param {number|string} applicationId - The ID of the application.
  * @param {string} jobPositionId - The ID of the job position.
  * @param {number} employeeId - The employee ID to assign to the new employee.
- * @param {object} commentData - An object with details for the hiring comment.
+ * @param {object} messageData - An object with details for the hiring comment.
  * @returns {Promise<object>} A promise that resolves to the updated application record.
  */
 export async function hireCandidate(
   candidateUsername,
   applicationId,
   jobPositionId,
-  employeeId,
-  commentData
+  messageData
 ) {
   if (
     !candidateUsername ||
     !applicationId ||
     !jobPositionId ||
-    !employeeId ||
-    !commentData
+    !messageData
   ) {
     throw new Error(
-      "Missing required fields: candidateUsername, applicationId, jobPositionId, employeeId, and commentData are all required."
+      "Missing required fields: candidateUsername, applicationId, jobPositionId, and messageData are all required."
     );
   }
   if (!BASE_API_URL || !DATABASE_API_EXTENSION) {
@@ -785,8 +862,7 @@ export async function hireCandidate(
       candidateUsername,
       applicationId,
       jobPositionId,
-      employeeId,
-      commentData,
+      messageData,
     }),
   });
 
@@ -892,7 +968,7 @@ export async function getResumeById(resumeId) {
       })
     );
 
-    window.location.href = "/Error";
+    window.location.href = "/ta-portal/Error";
     // Throw the concise name (if present) or the message to keep console errors readable
     throw new Error(conciseName || errorMessage);
   }
@@ -942,7 +1018,7 @@ export async function getCoverLetterById(coverLetterId) {
       })
     );
 
-    window.location.href = "/Error";
+    window.location.href = "/ta-portal/Error";
     // Throw the concise name (if present) or the message to keep console errors readable
     throw new Error(conciseName || errorMessage);
   }
@@ -1246,3 +1322,23 @@ export async function getComments(tableName, foreignKey) {
   const response = await fetch(url);
   return handleApiResponse(response);
 }
+  export async function getCandidateFavorites(username) {
+    const url =
+      `${BASE_API_URL}${DATABASE_API_EXTENSION}/favorites/` +
+      encodeURIComponent(username);
+
+    const response = await fetch(url, { cache: "no-store" });
+    return handleApiResponse(response);
+  }
+
+  export async function setCandidateFavorite(username, positionId, checked) {
+    const url =
+      `${BASE_API_URL}${DATABASE_API_EXTENSION}/favorites/` +
+      `${encodeURIComponent(username)}/${encodeURIComponent(positionId)}`;
+
+    const response = await fetch(url, {
+      method: checked ? "PUT" : "DELETE",
+    });
+
+    return handleApiResponse(response);
+  }

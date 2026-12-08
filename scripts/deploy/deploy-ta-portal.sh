@@ -4,15 +4,15 @@ echo "Deploying TA Portal to apps-staging.se.rit.edu..."
 
 # Configuration
 VM_HOST="${DEPLOY_HOST:-apps-staging.se.rit.edu}"
-VM_USER="${TA_PORTAL_DEPLOY_USER:-kjk9042}"
+VM_USER="${TA_PORTAL_DEPLOY_USER:-ant1698}"
+SSH_TARGET="${VM_USER}@${VM_HOST}"
 DEPLOY_PATH="/opt/ta-portal"
 # Get the branch name from GitHub Actions environment
-DEPLOY_BRANCH="${GITHUB_REF_NAME:-ta-portal-dev}"
+# DEPLOY_BRANCH="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+DEPLOY_BRANCH="ta-portal-dev"
 # SSH and deploy
 
-ssh -i "$DEPLOY_KEY" "kjk9042@apps-staging.se.rit.edu" \
-    DB_ROOT_PASSWORD="$DB_ROOT_PASSWORD" \
-    DB_USER_PASSWORD="$DB_USER_PASSWORD" \
+ssh -i "$DEPLOY_KEY" "$SSH_TARGET" \
     'bash -s' << ENDSSH
 
     set -e
@@ -26,13 +26,12 @@ ssh -i "$DEPLOY_KEY" "kjk9042@apps-staging.se.rit.edu" \
 
     echo "Rebuilding and restarting Docker containers..."
     cd ./apps/ta-portal/deploy
-    docker compose -f compose.yaml -f compose.staging.yaml up -d --build
-    
-    echo "Waiting for services to be healthy..."
-    sleep 10
-    
-    echo "Checking service status..."
-    docker compose ps
+
+    TAG="staging" docker compose -f compose.build.yaml build
+    TAG="staging" docker compose -f compose.run.yaml up -d
+
+    docker image prune -f
+    docker builder prune -f
     
     echo "Deployment complete!"
 ENDSSH

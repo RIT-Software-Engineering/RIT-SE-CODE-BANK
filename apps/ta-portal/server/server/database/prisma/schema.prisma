@@ -32,6 +32,7 @@ model Candidate {
   jobPositionApplicationHistory JobPositionApplicationHistory[]
   resumes                       Resume[]
   coverLetters                  CoverLetter[]
+  favoritePositions             JobPosition[]                  @relation("CandidateFavorites")
 }
 
 model Comment {
@@ -42,6 +43,13 @@ model Comment {
   status           String   @db.Text
   comment          String   @db.Text
   timestamp        DateTime
+}
+
+model ApplicationNote {
+  id                            Int                           @id @default(autoincrement())
+  note                          String                        @db.Text
+  jobPositionApplicationHistory JobPositionApplicationHistory @relation(fields: [applicationId], references: [id])
+  applicationId                 Int                           @unique
 }
 
 model Resume {
@@ -116,6 +124,7 @@ model JobPositionApplicationHistory {
   wasPriorEmployeeForOtherCourses Boolean
   priorEmploymentHistory          String?              @db.Text
   coverLetterId                   Int?
+  applicationNote                 ApplicationNote?
   jobPosition                     JobPosition          @relation(fields: [jobPositionId], references: [id])
   resume                          Resume?               @relation(fields: [resumeId], references: [id])
   coverLetter                     CoverLetter?         @relation(fields: [coverLetterId], references: [id])
@@ -169,6 +178,7 @@ model JobPosition {
   jobPositionApplicationHistory JobPositionApplicationHistory[]
   jobPositionHistory            JobPositionHistory[]
   jobSchedules                  JobSchedule[]
+  favoritedBy                   Candidate[]                     @relation("CandidateFavorites")
 
   @@index([courseCode], map: "JobPosition_courseCode_fkey")
   @@index([username], map: "JobPosition_username_fkey")
