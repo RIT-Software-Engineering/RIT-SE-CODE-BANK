@@ -1,3 +1,4 @@
+require("dotenv").config({ path: require("node:path").join(__dirname, "..", ".env") });
 const { PrismaClient } = require("@prisma/client");
 const { syncCmtWorkflows } = require("./syncCmtWorkflows");
 const prisma = new PrismaClient();
@@ -294,6 +295,7 @@ async function main() {
 
   const counts = await syncCmtWorkflows(prisma, workflowData);
   console.log(`CMT templates synchronized: ${counts.created} actions created, ${counts.updated} actions updated.`);
+
 }
 
 /**

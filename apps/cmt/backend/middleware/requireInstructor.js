@@ -1,5 +1,5 @@
 export function isInstructor(user) {
-    return Array.isArray(user?.roles) && user.roles.some(role => ["instructor", "professor"].includes(role));
+    return user?.canCreateCourses === true;
 }
 
 export default function requireInstructor(req, res, next) {

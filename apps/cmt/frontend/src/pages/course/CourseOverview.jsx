@@ -7,12 +7,15 @@ import { hsvaToHex } from '@uiw/color-convert';
 import { CMTJsonFetch } from '../../utils/api.js';
 import { ColorOption } from '../../components/forms/ColorPicker.jsx';
 import { CMTDangerAlert, createErrorHandler } from '../../utils/error.jsx';
+import { useAuth } from '../../contexts/AuthContext.jsx';
+import { canCreateCourses } from '../../utils/roles.js';
 
 /**
  * @import { SetStateAction } from "react"
  */
 
 export function CourseOverview() {
+    const {user} = useAuth();
     const [courseOverview, setCourseOverview] = useState([]);
     const navigate = useNavigate();
     const [modalOpen, setModalOpen] = useState(false);
@@ -34,11 +37,11 @@ export function CourseOverview() {
             <Container>
                 <div className='flex items-center mb-4 gap-4'>
                     <h1>My Courses</h1>
-                        <Button onClick={() => {setModalOpen(true); setCourse({});}} className='h-min' variant='outline-primary'>
+                        {canCreateCourses(user) && <Button onClick={() => {setModalOpen(true); setCourse({});}} className='h-min' variant='outline-primary'>
                         <div className='flex gap-1 -ml-1'><PlusIcon />Create Course</div>
-                        </Button>
+                        </Button>}
                 </div>
-                <CourseCreationModal isOpen={modalOpen} setIsOpen={setModalOpen}/>
+                {canCreateCourses(user) && <CourseCreationModal isOpen={modalOpen} setIsOpen={setModalOpen}/>}
                 <CourseEditModal isOpen={editModalOpen} setIsOpen={setEditModalOpen} course={course} refresh={fetchCourses}/>
                 <UnarchiveModal isOpen={archiveOpen} setIsOpen={setArchiveOpen} course={course} refresh={fetchCourses}/>
                 <Tabs className="mb-3">

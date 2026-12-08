@@ -12,7 +12,8 @@ model Professor {
   id              String              @id @default(uuid()) // String for compatibility with Workflows API
   fname           String
   lname           String
-  email           String
+  email           String              @unique @db.VarChar(254)
+  canCreateCourses Boolean            @default(false)
   courses         Course[]
   offerings       CourseOffering[]
   tbteamset       TBTeamSet[]
