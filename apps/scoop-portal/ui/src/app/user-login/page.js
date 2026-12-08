@@ -23,7 +23,6 @@ export default function AuthPage() {
     const checkAuth = async () => {
       try {
         // Check SAML auth session
-        /*Correct implementation
         const authRes = await fetch(
           `${process.env.NEXT_PUBLIC_AUTH_URL}/me`,
           {
@@ -37,9 +36,9 @@ export default function AuthPage() {
         }
 
         const authData = await authRes.json();
-        */
+        
        //temporary implementation to mimic the json data at the /auth/me endpoint
-        const jsonData = `{
+        /*const jsonData = `{
           "ok":true,
           "user":{
             "id":"fan127",
@@ -49,7 +48,7 @@ export default function AuthPage() {
             "affiliations":["ugaff","ugaffstd","stdaffil","student"]
           }
         }`
-        const authData = JSON.parse(jsonData);
+        const authData = JSON.parse(jsonData);*/
         const authId = authData.user?.id;
 
         if (!authId) {
@@ -153,20 +152,20 @@ export default function AuthPage() {
 
     checkAuth();
     // handleLogin();
-  // }, [setUser, router]);
-  }, []);
+  }, [setUser, router]);
+  // }, []);
 
   const handleLogin = () => {
     setLoginLoading(true);
-    /*window.location.href = `${
+    window.location.href = `${
       process.env.NEXT_PUBLIC_AUTH_URL
     }/login?returnTo=${encodeURIComponent(
-      // "https://apps.se.rit.edu/scoop-portal/dashboard"
+      "https://apps.se.rit.edu/scoop-portal/dashboard"
       // "https://apps.se.rit.edu/auth/me"
       // `${process.env.NEXT_PUBLIC_API_URL}/dashboard` 
-      "http://apps-staging.se.rit.edu/scoop-portal/dashboard"
+      // "http://apps-staging.se.rit.edu/scoop-portal/dashboard"
     )}`;
-    */
+    
    router.push("dashboard");
   };
 
