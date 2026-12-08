@@ -42,8 +42,8 @@ export default function AuthPage() {
         const jsonData = `{
           "ok":true,
           "user":{
-            "id":"fan124",
-            "email":"fan124@rit.edu",
+            "id":"fan127",
+            "email":"fan127@rit.edu",
             "givenName":"Fake",
             "sn":"Name",
             "affiliations":["ugaff","ugaffstd","stdaffil","student"]
@@ -101,6 +101,7 @@ export default function AuthPage() {
             );
             if (!response.ok) {throw new Error("Failed to create user")}
             else {
+              console.log("created new user");
               const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/journal`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -118,7 +119,7 @@ export default function AuthPage() {
                 }),
               });
             }
-            return response.json();
+            // return response.json();
           } catch (error) {
             console.error("Error creating prospect user:", error);
             throw error;
@@ -131,9 +132,14 @@ export default function AuthPage() {
         //   return;
         // }
 
-        
-
-        const dbUser = await dbRes.json();
+        console.log("got past creating a user")
+        const newdbRes = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL}/api/users/${encodeURIComponent(
+            authId
+          )}`
+        );
+        console.log("got new user");
+        const dbUser = await newdbRes.json();
 
         // Set user + redirect
         setUser(dbUser);
