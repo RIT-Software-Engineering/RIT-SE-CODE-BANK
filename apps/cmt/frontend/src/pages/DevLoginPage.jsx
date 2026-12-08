@@ -28,7 +28,12 @@ export default function DevLoginPage() {
         throw new CMTError({ userFacingMessage: `Login failed (${res.status}): ${text}` });
       }
 
-      window.location.href = "/cmt/";
+      if (window.location.pathname.endsWith('/login')) {
+        window.location.href = "/cmt/";
+      } else {
+        window.location.reload();
+      }
+
     } catch (err) {
       console.error(err);
       setError("Login failed. Check email/password or backend logs.");
