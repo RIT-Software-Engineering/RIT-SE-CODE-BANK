@@ -66,7 +66,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route path="student/teams" element={<RequireAuth learning><StudentTeamsPage /></RequireAuth>} />
           <Route path="teaching" element={<RequireAuth teaching><TeachingSectionsPage /></RequireAuth>} />
           <Route path="teaching/:id" element={<RequireAuth teaching><TeachingSectionPage /></RequireAuth>} />
-          <Route path="community-page" element={<RequireAuth teaching><CommunityListPage /></RequireAuth>}/>
+          <Route path="courses/:id/teams" element={<RequireAuth teachingInstructor><CommunityListPage /></RequireAuth>}/>
           {/* Professor-only routes */}
           <Route 
             path="teambuilder" 

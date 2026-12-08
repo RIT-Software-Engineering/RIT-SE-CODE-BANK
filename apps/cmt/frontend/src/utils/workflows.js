@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useParams } from "react-router-dom"
 
 /**
  * The various output renderers need to manage their state, so this complex snippet has been shared across them.
@@ -51,11 +51,12 @@ export function  flattenActionsWithContexts(actionsWithContexts) {
  */
 export function UseCMTOnNavigateFactory(code) {
     const navigate = useNavigate()
+    const {id} = useParams()
     // let getElement;
 
     // if (code.includes("SESSION_")) getElement = () => document.getElementById(`WORKFLOW_JUMPPOINT_${code}`) 
     if (code === "CHECKMARK_PUBLISH_SITE" || code === "CHECKMARK_COLUMN_VISIBILITIES") return () => navigate("/coursewebsite")
-
+    if (code?.startsWith("TEAM_")) return () => navigate(`/courses/${id}/teams`)
     // if (getElement) return () => getElement()?.scrollIntoView({ behavior: "smooth" })
 
     return null

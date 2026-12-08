@@ -83,6 +83,14 @@ export function CourseDashboard() {
         [actionsWithContexts]
     )
 
+    const teamActions = useMemo(
+        () => execActionsWithContexts.filter(
+            awc => flattenActionsWithContexts([awc]).some(
+                item => item.processedAction?.parsedMetadata?.code?.startsWith("TEAM_")
+            )
+        ),[execActionsWithContexts]
+    )
+
     const startCourseButton = (!course?.isTemplate && execState != null) 
         ? (started ? 
             <Button disabled>Course in Progress</Button> : <Button onClick={startCourse}>Start Course</Button>)
@@ -107,6 +115,12 @@ export function CourseDashboard() {
                                 <div className="max-w-screen-xl w-full">
                                     {workflow && (
                                         <CMTWorkflow key={course.id} refresh={update} fetchToCallback={fetchToCallback} actionsWithContexts={actionsWithContexts} course={course} workflow={workflow}/>
+                                    )}
+                                    {/* remove the started check if teams should appear whether or not a course has started */}
+                                    {started && teamActions.length > 0 && (
+                                        <CMTWorkflow key={`teams-${course.id}`} refresh={update} fetchToCallback={fetchToCallback} actionsWithContexts={teamActions} course={course}
+                                            workflow={{...execWorkflow, baseAction: {name: "Teams", description: "Set up teams for this course section"}}}
+                                        />
                                     )}
                                     {/* displays course execution workflow & actions on page. decide whether to have on the page or on a separate page */}
                                     {/* {execWorkflow && (

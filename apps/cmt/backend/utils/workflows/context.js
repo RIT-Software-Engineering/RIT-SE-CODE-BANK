@@ -38,6 +38,8 @@ function CMTDetermineCallbackFactory(courseId, userId) {
             return `course/${courseId}/start`
         } if (Object.values(actionCodeForEvent).includes(code)){
             return 
+        } if (code.startsWith('TEAM_')) {
+            return
         }
         
         throw Error('Unrecognized action metadata code ' + code)
