@@ -23,7 +23,6 @@ import { TemplateDashboard } from "./pages/template/TemplateDashboard.jsx";
 import { serializeError } from "@se-code-bank/cmt-shared-utilities";
 import SettingsPage from "./pages/SettingsPage.jsx";
 import ShibbLoginPage from "./pages/ShibbLoginPage.jsx";
-import LoginWrapper from "./utils/LoginWrapper.js";
 
 /* ------------------------------------------------------------------
    Suppress noisy ResizeObserver errors in development
