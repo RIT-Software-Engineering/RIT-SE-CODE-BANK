@@ -4,13 +4,12 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import App from "./App.jsx";
 import RoleHome from "./components/RoleHome.jsx";
 import { AuthProvider } from "./contexts/AuthContext.jsx";
-import { INSTRUCTOR_ROLES } from "./utils/roles.js";
 import StudentCoursesPage from "./pages/student/StudentCoursesPage.jsx";
 import StudentTeamsPage from "./pages/student/StudentTeamsPage.jsx";
 import TeachingSectionsPage from "./pages/teaching/TeachingSectionsPage.jsx";
 import TeachingSectionPage from "./pages/teaching/TeachingSectionPage.jsx";
 import TeamBuilderPage from "./pages/TeamBuilderPage.jsx";
-import DevLoginPage from "./pages/DevLoginPage.jsx";
+import LoginWrapper from "./utils/LoginWrapper.js";
 import RequireAuth from "./components/RequireAuth.jsx";
 import CourseWebsitePage from "./pages/CourseWebsitePage.jsx";
 import "./styles/global.css";
@@ -51,7 +50,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
       <AuthProvider>
       <Routes>
         {/* Public route: login page */}
-        <Route path="/login" element={<LoginWrapper/>} />
+        <Route path="/login" element={<LoginWrapper />} />
 
         {/* Protected routes */}
         <Route
@@ -81,7 +80,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route 
             path="templates" 
             element={
-              <RequireAuth roles={['instructor', 'professor']}>
+              <RequireAuth globalAuthoring>
                 <TemplateOverview />
               </RequireAuth>
             } 
@@ -89,7 +88,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route 
             path="templates/:id" 
             element={
-              <RequireAuth roles={['instructor', 'professor']}>
+              <RequireAuth globalAuthoring>
                 <TemplateDashboard />
               </RequireAuth>
             } 
@@ -97,7 +96,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route 
             path="coursewebsite" 
             element={
-              <RequireAuth roles={['instructor', 'professor']}>
+              <RequireAuth globalAuthoring>
                 <CourseWebsitePage />
               </RequireAuth>
             } 
@@ -112,12 +111,12 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           />
           <Route 
             path="workflowbuilder" 
-            element={<RequireAuth roles={INSTRUCTOR_ROLES}><BuilderPageAdmin isAdmin={false}/></RequireAuth>}
+            element={<RequireAuth globalAuthoring><BuilderPageAdmin isAdmin={false}/></RequireAuth>}
           />
           <Route 
             path="workflowbuilder-admin" 
             element={
-              <RequireAuth roles={['instructor', 'professor']}>
+              <RequireAuth globalAuthoring>
                 <BuilderPageAdmin isAdmin={true}/>
               </RequireAuth>
             } 

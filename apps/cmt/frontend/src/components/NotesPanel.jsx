@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button } from 'react-bootstrap'
 import { CMTJsonFetch } from '../utils/api.js'
 import { NOTIFICATIONS_CHANGED, notifyListChanged } from './PendingNotification.jsx';
+import { isRemoved, jumpToTarget, liveLabel, useNoteTargets } from './noteTargets.js';
+import { NoteTargetPicker } from './NoteTargetPicker.jsx';
 
 // using ET as the default for now. consider localization needs later
 //using sv-SE (Swedish) locale so the format matches that of the dueAt field (YYYY-MM-DDTHH:mm) - the alternative is longer and more confusing
@@ -29,6 +31,9 @@ export function NotesPanel({ courseId }) {
     const [draftText, setDraftText] = useState('');
     const [draftDue, setDraftDue] = useState('');
     const [missingDue, setMissingDue] = useState(false);
+    const [target, setTarget] = useState(null);
+    const [draftTarget, setDraftTarget] = useState(null);
+    const {targets, loaded, reload: reloadTargets} = useNoteTargets(courseId);
 
     useEffect(() => {
         const timer = setInterval(() => setSeconds(prevSec => prevSec + 1), 60000);
@@ -60,9 +65,10 @@ export function NotesPanel({ courseId }) {
 
         setBusy(true)
         try {
-            await CMTJsonFetch('POST', `notes/course/${courseId}`, {text, dueAt: needsDue ? dueAt : null})
+            await CMTJsonFetch('POST', `notes/course/${courseId}`, {text, dueAt: needsDue ? dueAt : null, target})
             setText('')
             setDueAt('');
+            setTarget(null);
             setMissingDue(false);
             if (asNote){
                 setTab('notes');
@@ -104,6 +110,7 @@ export function NotesPanel({ courseId }) {
         setEditingId(note.id)
         setDraftText(note.text)
         setDraftDue(note.dueAt ?? '')
+        setDraftTarget(note.target ?? null);
     }
 
     async function saveEdit(note) {
@@ -112,9 +119,12 @@ export function NotesPanel({ courseId }) {
             setError('Pick a due time in the future.')
             return
         }
+
+        const targetChanged = draftTarget?.type !== note.target?.type || draftTarget?.id !== note.target?.id;
         const saved = await runRequest(note, () => CMTJsonFetch('PUT', `notes/course/${courseId}/${note.id}`, {
             text: draftText,
             ...(isReminders ? {dueAt: draftDue} : {}),
+            ...(targetChanged ? {target: draftTarget ? {type: draftTarget.type, id: draftTarget.id} : null} : {}),
         }), 'Could not save your changes.');
 
         if (saved){
@@ -185,6 +195,7 @@ export function NotesPanel({ courseId }) {
                         setMissingDue(false);
                     }}
                 />)}
+                <NoteTargetPicker targets={targets} value={target} onChange={setTarget} onOpen={reloadTargets} />
                 <textarea
                     className="mb-2 w-full rounded border p-2"
                     rows={3}
@@ -221,6 +232,17 @@ export function NotesPanel({ courseId }) {
                                             Due: {formatDue(note.dueAt)}
                                         </div>
                                     )}
+                                    {note.target && editingId !== note.id && (() => {
+                                        const removed = isRemoved(note.target, targets, loaded);
+                                        return (
+                                            <button type="button" disabled={removed} title={removed ? 'This item no longer exists' : 'Show it on the page'}
+                                                className={`mb-1 inline-block max-w-full truncate align-top rounded-full border px-2 text-xs ${removed ? 'text-gray-400 line-through' : 'text-blue-700 hover:bg-blue-50'}`}
+                                                onClick={() => jumpToTarget(note.target, targets)}
+                                            >
+                                                {liveLabel(note.target, targets)}{removed ? ' (removed)' : ''}
+                                            </button>
+                                        );
+                                    })()}
                                     {editingId === note.id ? (
                                         <div>
                                             <textarea className="mb-1 w-full rounded border p-1" rows={3} maxLength={2000}
@@ -229,6 +251,7 @@ export function NotesPanel({ courseId }) {
                                                 <input type="datetime-local" min={nowET()} required className="mb-1 w-full rounded border p-1"
                                                     value={draftDue} onChange={e => setDraftDue(e.target.value)} />
                                             )}
+                                            <NoteTargetPicker targets={targets} value={draftTarget} onChange={setDraftTarget} onOpen={reloadTargets} />
                                             {!draftText.trim() && (
                                                 <p className="text-xs mb-1 text-gray-500">Text cannot be empty. Cancel and archive the note instead.</p>
                                             )}

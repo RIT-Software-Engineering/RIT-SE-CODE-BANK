@@ -84,7 +84,7 @@ router.get('/templates', async (_, res) => {
  */
 router.get('/:id', authorizeSection(prisma, "editMaterials", "id"), async (req, res) => {
     const course = await prisma.course.findUnique({
-        where: { id: parseInt(req.params.id), professorId: req.user.uid },
+        where: { id: parseInt(req.params.id) },
         include: {sessions: true, holidays: true}
     })
 

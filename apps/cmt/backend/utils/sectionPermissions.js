@@ -1,4 +1,4 @@
-import { isInstructor } from "../middleware/requireInstructor.js";
+import { findCmtProfiles } from "./cmtIdentity.js";
 
 export function accessError(message, status = 403) {
     return Object.assign(new Error(message), {status, userFacingMessage: message});
@@ -13,13 +13,9 @@ export function requireIdentity(user) {
 
 export async function resolveSectionIdentity(prisma, user) {
     requireIdentity(user);
-    const email = user.email.trim().toLowerCase();
-    const [professors, student] = await Promise.all([
-        prisma.professor.findMany({where: {email}, select: {id: true}}),
-        prisma.student.findUnique({where: {email}, select: {id: true}})
-    ]);
-    if (professors.length > 1) throw accessError("Instructor identity needs administrative review", 409);
-    return {professorId: professors[0]?.id, studentId: student?.id, canOwn: isInstructor(user)};
+    const {professor, student} = await findCmtProfiles(prisma, user);
+    // Ownership itself authorizes existing sections; creating a new course is separate.
+    return {professorId: professor?.id, studentId: student?.id, canOwn: Boolean(professor)};
 }
 
 export function instructorSectionFilter(identity) {

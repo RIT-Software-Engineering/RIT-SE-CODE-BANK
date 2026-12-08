@@ -5,6 +5,7 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import { PrismaClient } from "../prisma/generated/client/index.js";
 import authMiddleware from "../authMiddleware.js";
+import { databaseAuthorization } from "../utils/cmtIdentity.js";
 import requireInstructor from "../middleware/requireInstructor.js";
 import makeStudentRouter from "../routes/students.js";
 import makeAuthRouter from "../routes/auth.js";
@@ -33,8 +34,12 @@ test("minimal student profiles, roster compatibility, authenticated access and b
     const student = {uid: `student-${uid}`, email, givenName: "Student", sn: "Fixture", roles: ["student"]};
     try {
         for (const user of [instructor, {uid: otherUid, email: `prof-${otherUid}@rit.edu`}]) {
-            await prisma.professor.create({data: {id: user.uid, email: user.email, fname: "Instructor", lname: "Fixture"}});
+            await prisma.professor.create({data: {id: user.uid, email: user.email, fname: "Instructor", lname: "Fixture", canCreateCourses: true}});
         }
+        await prisma.student.createMany({data: [
+            {email, fname: "Student", lname: "Fixture"},
+            {email: otherEmail}, {email: taEmail, fname: "TA", lname: "Fixture"}
+        ]});
         const courses = [];
         for (let index = 0; index < 5; index++) courses.push(await prisma.course.create({data: {
             professorId: index === 4 ? otherUid : uid, name: "Student integration fixture", classId: "TEST", color: "#0484c9",
@@ -52,6 +57,7 @@ test("minimal student profiles, roster compatibility, authenticated access and b
         const app = express();
         app.use(express.json());
         app.use(authMiddleware);
+        app.use(databaseAuthorization(prisma));
         app.use("/api/cmt/auth", makeAuthRouter(prisma));
         app.use("/api/cmt/students", makeStudentRouter(prisma));
         app.use("/api/cmt/team-builder", requireInstructor, makeTeamBuilderRouter(prisma));
@@ -82,7 +88,7 @@ test("minimal student profiles, roster compatibility, authenticated access and b
             assert.equal((await request("/auth/me", instructor)).status, 200);
         });
 
-        await t.test("simultaneous first session lookups share one student profile", async () => {
+        await t.test("simultaneous session lookups reuse the pre-provisioned student profile", async () => {
             const ta = {...student, email: taEmail, uid: `ta-${uid}`, roles: ["ta"]};
             const responses = await Promise.all(Array.from({length: 8}, () => request("/auth/me", ta)));
             assert.ok(responses.every(response => response.status === 200));

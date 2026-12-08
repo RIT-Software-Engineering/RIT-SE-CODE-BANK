@@ -2,7 +2,7 @@ import { Alert, Button, Container, Spinner } from "react-bootstrap";
 import { LogOut, RefreshCw } from "lucide-react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext.jsx";
-import { canInstruct, canLearn, canTeach, hasAnyRole, homeForUser } from "../utils/roles.js";
+import { canCreateCourses, canInstruct, canLearn, canTeach, hasAnyRole, homeForUser } from "../utils/roles.js";
 import LoginWrapper from "../utils/LoginWrapper.js";
 
 /**
@@ -14,7 +14,7 @@ import LoginWrapper from "../utils/LoginWrapper.js";
  * @param {import("react").ReactNode} props.children 
  * @returns 
  */
-export default function RequireAuth({ children, roles, teachingInstructor = false, teaching = false, learning = false }) {
+export default function RequireAuth({ children, roles, globalAuthoring = false, teachingInstructor = false, teaching = false, learning = false }) {
   const {user, status, refresh, signOut} = useAuth();
   if (status === "loading") {
     return <Container className="py-5"><div role="status" className="d-flex align-items-center gap-2">
@@ -22,7 +22,7 @@ export default function RequireAuth({ children, roles, teachingInstructor = fals
     </div></Container>;
   }
   if (status === "anonymous") {
-    return <LoginWrapper/>;
+    return <LoginWrapper />;
   }
   if (status === "error" || status === "forbidden" || !homeForUser(user)) {
     return <Container className="py-5"><Alert variant={status === "error" ? "danger" : "warning"}>
@@ -35,7 +35,7 @@ export default function RequireAuth({ children, roles, teachingInstructor = fals
       </div>
     </Alert></Container>;
   }
-  if ((teachingInstructor && !canInstruct(user)) || (teaching && !canTeach(user)) || (learning && !canLearn(user)) || (roles?.length && !hasAnyRole(user, roles)))
+  if ((globalAuthoring && !canCreateCourses(user)) || (teachingInstructor && !canInstruct(user)) || (teaching && !canTeach(user)) || (learning && !canLearn(user)) || (roles?.length && !hasAnyRole(user, roles)))
     return <Navigate to={homeForUser(user)} replace />;
   return children;
 }

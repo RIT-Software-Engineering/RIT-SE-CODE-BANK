@@ -2,6 +2,8 @@ import express from 'express'
 import { PrismaClient } from '../prisma/generated/client/index.js';
 import { createNote, editNote, listNotes, setNoteStatus } from '../utils/notes.js';
 import { approveReminder, cancelReminder, validateDueAt, reminderStatuses, updateReminder } from '../utils/noteReminders.js';
+import courseNow from '../utils/courseClock.js';
+import { buildTarget } from '../utils/noteTargets.js';
 
 const MAX_NOTE_LENGTH = 2000;
 
@@ -80,7 +82,7 @@ router.post('/course/:courseId', async (req, res) => {
     const result = await requireCourse(req, res);
     if (!result) return;
     const { course, user } = result;
-    const {dueAt} = req.body ?? {};
+    const {dueAt, target: targetInput} = req.body ?? {};
     const { text } = typeof req.body?.text === 'string' ? { text: req.body.text.trim() } : { text: '' };
 
     if (!text) {
@@ -95,7 +97,16 @@ router.post('/course/:courseId', async (req, res) => {
         return res.status(400).json({error: dueError});
     }
 
-    const note = await createNote(course, user.uid, text, dueAt ?? null);
+    let target = null;
+    if (targetInput != null) {
+        const builtTarget = await buildTarget(course.id, targetInput);
+        if (builtTarget.error) {
+            return res.status(400).json({error: builtTarget.error});
+        }
+        target = builtTarget.target;
+    }
+
+    const note = await createNote(course, user.uid, text, dueAt ?? null, target);
 
     res.status(201).json({note});
 });
@@ -174,9 +185,9 @@ router.put('/course/:courseId/:stateId', async (req, res) => {
     const result = await requireCourse(req, res);
     if (!result) return;
     const { course, user } = result;
-    const { text, dueAt } = req.body ?? {};
+    const { text, dueAt, target: targetInput } = req.body ?? {};
 
-    if (text === undefined && dueAt === undefined) {
+    if (text === undefined && dueAt === undefined && targetInput === undefined) {
         return res.status(400).json({error: "Nothing to update"});
     }
 
@@ -200,7 +211,16 @@ router.put('/course/:courseId/:stateId', async (req, res) => {
         }
     }
 
-    const note = await editNote(course.execWorkflowStateId, user.uid, req.params.stateId, {text: cleanText, dueAt});
+    let target;
+    if (targetInput !== undefined) {
+        const builtTarget = await buildTarget(course.id, targetInput);
+        if (builtTarget.error) {
+            return res.status(400).json({error: builtTarget.error});
+        }
+        target = builtTarget.target;
+    }
+
+    const note = await editNote(course.execWorkflowStateId, user.uid, req.params.stateId, {text: cleanText, dueAt, target});
     if (!note) return res.status(404).json({error: "Note not found"});
 
     await updateReminder(course, note);
