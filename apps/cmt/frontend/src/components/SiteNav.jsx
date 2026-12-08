@@ -10,6 +10,7 @@ import {
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { canCreateCourses, canInstruct, canLearn, canTeach } from "../utils/roles.js";
 import { Container, Dropdown, Nav, Navbar, NavDropdown, Button } from "react-bootstrap";
+import NoticeBell from "./NoticeBell.jsx";
 
 export default function SiteNav() {
   const {user, signOut} = useAuth();
@@ -117,6 +118,7 @@ export default function SiteNav() {
         <Navbar.Collapse className="justify-end">
         {/* Profile */}
         <Nav ref={profileRef} className="gap-2">
+          <NoticeBell />
         <div 
           className="gap-1 px-2 py-1 flex items-center border-1 border-solid rounded-lg bg-white bg-opacity-10 text-white"
           style={{ border: "1px solid rgba(255, 255, 255, 0.2)" }}
