@@ -45,6 +45,6 @@ export function noticeFor(notif, type){
     const context = (notif.context && typeof notif.context === 'object') ? notif.context : {};
     const message = Array.from(toPlainText(makeText(context))).slice(0, MAX_MESSAGE_LENGTH).join('');
 
-    const link = entry?.link?.(notif.courseId) ?? getCtaPath(notif) ?? `course/${notif.courseId}`;
+    const link = entry?.link?.(notif.courseId) ?? getCtaPath(notif) ?? `courses/${notif.courseId}`;
     return { message, link };
 }
