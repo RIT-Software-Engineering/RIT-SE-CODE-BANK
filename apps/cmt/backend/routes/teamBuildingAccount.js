@@ -1,52 +1,8 @@
 import express from 'express';
-import { accessError, requireIdentity } from '../utils/sectionPermissions.js';
+import { accessError, authorizeSection, requireIdentity } from '../utils/sectionPermissions.js';
+import { toTeamBuildingUser, findByUsername, teamBuildingFetch } from '../utils/teamBuilding.js';
 
 const router = express.Router();
-
-// Wrapper function to call the team builder's server
-async function teamBuildingFetch(method, path, body) {
-    const base = process.env.TEAMBUILDING_API_URL;
-    if (!base) throw accessError("TEAMBUILDING_API_URL is not set", 500);
-
-    let response;
-    try {
-        response = await fetch(`${base}${path}`, {
-            method,
-            headers: { "Content-Type": "application/json" },
-            body: body ? JSON.stringify(body) : undefined,
-        });
-    } catch {
-        throw accessError("Team Builder is unreachable", 502);
-    }
-
-    const data = await response.json().catch(() => ({}));
-    return {status: response.status, ok: response.ok, data};
-}
-
-// Map a cmt user to a team builder user
-function toTeamBuildingUser(user) {
-    const email = user.email.trim().toLowerCase();
-    const uid = (typeof user.uid === "string" && user.uid.trim()) ? user.uid.trim() : null;
-    const username = (uid ?? email.split("@")[0]).toLowerCase();
-    const [firstName, ...rest] =(user.name ?? "").trim().split(/\s+/);
-
-    // TODO: consider who to assign admin roles to
-    return {
-        username,
-        role: user.hasInstructor ? "MANAGER" : "USER",
-        email,
-        firstName: firstName || username,
-        lastName: rest.join(" ") || "-",
-    };
-}
-
-// Look up a user by username
-async function findByUsername(wanted) {
-    const result = await teamBuildingFetch("GET", `/user?username=${encodeURIComponent(wanted.username)}`);
-    if (result.ok) return result.data;
-    if (result.status === 404) return null;
-    throw accessError("Team Builder lookup failed", 502);
-}
 
 // Instructors need to be a MANAGER (or ADMIN) to proceed
 function assertRoleFits(existing, wanted) {
@@ -59,7 +15,7 @@ function assertRoleFits(existing, wanted) {
 
 /**
  * POST /api/cmt/teambuilding/sync
- * 
+ * Syncs the current user's Team Builder account with what's in CMT
  */
 router.post("/sync", async (req, res) => {
     requireIdentity(req.user);
@@ -84,6 +40,45 @@ router.post("/sync", async (req, res) => {
 
     assertRoleFits(user, wantedUser);
     return res.status(created ? 201 : 200).json({ username: user.username, role: user.role, created });
+});
+
+/**
+ * PUT /api/cmt/teambuilding/course/:courseId/community
+ * Connects a Team Builder community to a course section
+ */
+router.put("/course/:courseId/community", authorizeSection(null, "manageTeams", "courseId"), async (req, res) => {
+    const communityId = Number(req.body.communityId);
+    if (!Number.isInteger(communityId) || communityId < 1){
+        throw accessError("Invalid community ID", 400);
+    }
+
+    const manager = await findByUsername(toTeamBuildingUser(req.cmtUser));
+    if (!manager){
+        throw accessError("You don't have a Team Builder account yet", 409);
+    }
+
+    const result = await teamBuildingFetch("GET", `/communities?managerId=${manager.id}`);
+    if (!result.ok){
+        throw accessError("Team Builder lookup failed", 502);
+    }
+    
+    const community = result.data.communities.find(community => community.id === communityId);
+    if (!community){
+        throw accessError("That community doesn't belong to you", 404);
+    }
+
+    try {
+        await req.prisma.course.update({
+            where: {id: req.sectionAccess.course.id},
+            data: {communityId, communityManagerId: manager.id}
+        });
+    } catch (error) {
+        if (error.code === "P2002"){
+            throw accessError("That community is already associated with another section", 409);
+        }
+        throw error;
+    }
+    res.json({communityId});
 });
 
 export default router;
