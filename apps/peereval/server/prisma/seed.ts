@@ -5,6 +5,13 @@ import { connect } from "http2";
 const prisma = new PrismaClient();
 
 async function main() {
+    // Skip seeding if the database already contains users.
+    const existingUsers = await prisma.user.count();
+    if (existingUsers > 0) {
+        console.log("Database already seeded. Skipping seeding.");
+        return;
+    }
+
     // ----------------------------------------------------
     // USERS
     // ----------------------------------------------------

@@ -6,9 +6,9 @@ services:
     container_name: peereval-mariadb
     environment:
       MARIADB_DATABASE: ${PEEREVAL_DB_NAME:-peereval}
-      MARIADB_USER: ${PEEREVAL_DB_USER:?Set PEEREVAL_DB_USER}
-      MARIADB_PASSWORD: ${PEEREVAL_DB_PASSWORD:?Set PEEREVAL_DB_PASSWORD}
-      MARIADB_ROOT_PASSWORD: ${PEEREVAL_DB_ROOT_PASSWORD:?Set PEEREVAL_DB_ROOT_PASSWORD}
+      MARIADB_USER: ${PEEREVAL_DB_USER}
+      MARIADB_PASSWORD: ${PEEREVAL_DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${PEEREVAL_DB_ROOT_PASSWORD}
     volumes:
       - peereval_db_data:/var/lib/mysql
     healthcheck:

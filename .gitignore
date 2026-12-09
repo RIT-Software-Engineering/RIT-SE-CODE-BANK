@@ -46,3 +46,8 @@ replay_pid*
 *.node_modules
 node_modules/
 .vite
+# Generated dependencies and build artifacts
+**/node_modules/
+**/.next/
+**/dist/
+**/build/

@@ -18,4 +18,5 @@ ENV NODE_ENV=production
 
 EXPOSE 3006
 
-CMD ["sh", "-c", "npx prisma migrate deploy && npm start"]
+# Apply migrations, seed an empty database, and start the server.
+CMD ["sh", "-c", "npx prisma migrate deploy && npm run seed && npm start"]
