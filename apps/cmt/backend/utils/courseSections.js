@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { compressedMetadataToObject } from "@se-code-bank/workflows-ecosystem";
 import { workflowsFetch } from "@se-code-bank/cmt-shared-utilities";
-import { objectToNewWorkflow } from "./workflows/api.js";
+import { objectToNewWorkflow, loadMetaWorkflow } from "./workflows/api.js";
 import { ownedSection, remapSectionResources, sectionError } from "./sectionContent.js";
 import { refreshSectionSync, teachingWeek } from "./sectionSync.js";
 
@@ -88,7 +88,7 @@ export async function createCourseSection(prisma, professorId, courseId, input) 
     });
     const definition = await workflowsFetch("GET", `workflows/${source.workflowId}`);
     const actions = await workflowsFetch("GET", `actions?workflowId=${source.workflowId}`);
-    let workflow;
+    let workflow, execWorkflow;
     try {
         workflow = await objectToNewWorkflow({
             name: definition.baseAction?.name || source.name,
@@ -97,12 +97,18 @@ export async function createCourseSection(prisma, professorId, courseId, input) 
         const state = await workflowsFetch("POST", "states/workflow", {userId: professorId, workflowId: workflow.id});
         const copyProgress = input.progress === "copy";
         await copyWorkflowProgress(source.workflowStateId, state.id, copyProgress);
+        
+        const blueprint = await loadMetaWorkflow("Course Execution Workflow");
+        execWorkflow = await objectToNewWorkflow(blueprint, professorId);
+        const execState = await workflowsFetch("POST", "states/workflow", {userId: professorId, workflowId: execWorkflow.id});
+
         const created = await prisma.$transaction(async tx => {
             await tx.$queryRaw`SELECT id FROM CourseOffering WHERE id = ${source.offeringId} FOR UPDATE`;
             const {name, classId, color, season, year, days, startDate, syllabusName, offeringId} = source;
             const section = await tx.course.create({data: {
                 name, classId, color, season, year, days, startDate, syllabusName, offeringId, professorId,
-                section: number, workflowId: workflow.id, workflowStateId: state.id
+                section: number, workflowId: workflow.id, workflowStateId: state.id,
+                execWorkflowId: execWorkflow.id, execWorkflowStateId: execState.id
             }});
             // Resource rows have independent IDs; immutable uploaded files can be reused.
             for (const resource of source.Resource) {
@@ -141,7 +147,11 @@ export async function createCourseSection(prisma, professorId, courseId, input) 
         if (workflow) {
             // Only clean up workflows that have not been attached to a committed section.
             const attached = await prisma.course.findFirst({where: {workflowId: workflow.id}});
-            if (!attached) await workflowsFetch("DELETE", `workflows/${workflow.id}`).catch(cleanupError => console.error("Section workflow cleanup failed", cleanupError));
+            if (!attached){
+                for (const orphan of [workflow, execWorkflow].filter(Boolean)){
+                    await workflowsFetch("DELETE", `workflows/${orphan.id}`).catch(cleanupError => console.error("Section workflow cleanup failed", cleanupError));
+                }
+            }
         }
         if (error.code === "P2002") throw sectionError("This course already has that section number", 409);
         throw error;

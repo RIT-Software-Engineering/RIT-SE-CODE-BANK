@@ -1,4 +1,5 @@
 import { CMTError, workflowsFetch } from "@se-code-bank/cmt-shared-utilities";
+import { compressedMetadataToObject } from "@se-code-bank/workflows-ecosystem";
 
 export const WORKFLOWS_API = (process.env.WORKFLOWS_API_URL || 'http://localhost:3001').replace(/\/$/, '')
 
@@ -371,4 +372,44 @@ export async function findWorkflowFromAction(action){
     const workflow = rootAction ? await workflowsFetch("GET", `/workflows/${rootAction[0].id}`) : null
     return workflow;
   }
+}
+
+/**
+ * Loads the meta workflow based on the workflow value
+ * 
+ * @param {string} workflowValue - The workflow value (e.g., "Course Creation Workflow" or "Course Execution Workflow")
+ * @returns {Promise<Object>} - The meta workflow corresponding to the given workflow value
+ */
+export async function loadMetaWorkflow(workflowValue){
+    let metaWorkflow;
+    const response = await workflowsFetch('GET', `workflows/metadata?key=code&value=${JSON.stringify(workflowValue)}`);
+    const workflowBase = response.length > 0 ? response[0] : null;
+    const workflowType = workflowValue.replace("Workflow", "").trim().toLowerCase();
+    
+    if (!workflowBase)
+        throw new CMTError({ userFacingMessage: `Unable to find the standard ${workflowType} template. Please contact Kenn Martinez so that it can be set.` });
+
+    let actions;
+    if(workflowBase.rootActionId){
+        const actionResponse = await workflowsFetch('GET', `actions?workflowId=${workflowBase.id}`);
+        function parseMetadata(action){
+            action.metadata = compressedMetadataToObject(action.metadata);
+            if (action.childActions) for (action of action.childActions) parseMetadata(action);
+        }
+
+        actionResponse.forEach(action => parseMetadata(action));
+        actions = actionResponse;
+    } else{
+        throw new CMTError({ userFacingMessage: `${workflowValue} must have at least one simple action. Please contact Kenn Martinez so that one can be added.` });
+    }
+
+    const baseAction = workflowBase.baseAction;
+    metaWorkflow = {
+        name: baseAction.name,
+        description: baseAction.description,
+        tags: workflowBase.tags?.filter(tag => tag !== "WorkflonyFirstTheRestNowhere_CMT_Template"),
+        childActions: actions
+    };
+
+    return metaWorkflow;
 }

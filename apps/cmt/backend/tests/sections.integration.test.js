@@ -35,7 +35,11 @@ test("section persistence, shared content, notifications, cloning and ownership"
                 id: `${source ? "old" : "new"}-${code}`, stateType: source ? "completed" : "notStarted",
                 action: {...action(code, code), metadata: [{key: "code", value: JSON.stringify(code)}]}
             }))}};
-        } else result = {id: randomUUID()};
+        } else if(parsed.pathname.endsWith("/workflows/metadata")){
+            result = [{id: "exec-blueprint", rootActionId: "exec-root", baseAction: {name: "Course Execution Workflow"}}];
+        }
+ 
+        else result = {id: randomUUID()};
         return new Response(JSON.stringify(result), {status: 200, headers: {"Content-Type": "application/json"}});
     });
     let server;
@@ -60,6 +64,9 @@ test("section persistence, shared content, notifications, cloning and ownership"
         const second = await createCourseSection(prisma, professorId, source.id, {section: "02", progress: "reset"});
         assert.equal(first.offeringId, second.offeringId);
         assert.notEqual(source.workflowId, second.workflowId);
+        assert.ok(second.execWorkflowId);
+        assert.ok(second.execWorkflowStateId);
+        
         const copiedSession = await prisma.session.findFirst({where: {courseId: second.id}, include: {blocks: true, material: true}});
         assert.equal(copiedSession.blocks[0].sharedKey, block.sharedKey);
         assert.notEqual(copiedSession.blocks[0].id, block.id);
