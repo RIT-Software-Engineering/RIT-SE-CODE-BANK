@@ -35,6 +35,7 @@ const {
   getCandidateApplicationsAsAdmin,
   getAllApplicationsForAdmin,
   hireCandidateForJobPosition,
+  getHiredClassCalendar,
   isJobPositionFull,
   applyForJobPosition,
   addNewCandidateResume,
@@ -254,6 +255,9 @@ router.post("/positions", async (req, res) => {
     res.status(201).json(newPosition);
 
   } catch (error) {
+    if (error.statusCode === 400) {
+      return res.status(400).json({ error: error.message });
+    }
     // The db function throws a specific error for duplicates
     if (error.message.includes("already exists")) {
       return res.status(409).json({ error: error.message }); // 409 Conflict
@@ -289,7 +293,9 @@ router.put("/positions/:id", async (req, res) => {
     res.status(200).json(updatedPosition);
 
   } catch (error) {
-    
+    if (error.statusCode === 400) {
+      return res.status(400).json({ error: error.message });
+    }
     console.error(`Error in PUT /positions/${req.params.id} route:`, error);
     res.status(500).json({ error: "Failed to update position." });
   }
@@ -784,6 +790,7 @@ router.post("/hire", async (req, res) => {
       messageData
     );
     
+    
     res.status(200).json(updatedApplication);
   } catch (error) {
     console.error("Error in POST /hire route:", error);
@@ -794,6 +801,51 @@ router.post("/hire", async (req, res) => {
     }
     
     res.status(500).json({ error: "Failed to hire candidate." });
+  }
+});
+
+/**
+ * @route   GET /ta-portal-api/db/applications/:applicationId/calendar.ics
+ * @desc    Downloads the recurring class schedule for a hired candidate.
+ * @access  Requires a valid, unexpired signed download link.
+ */
+router.get("/applications/:applicationId/calendar.ics", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  res.set("Referrer-Policy", "no-referrer");
+
+  const rawId = req.params.applicationId;
+  const applicationId = Number(rawId);
+
+  // Validate the application ID.
+  if (!/^[1-9]\d{0,9}$/.test(rawId) || applicationId > 2147483647) {
+    return res.status(400).type("text/plain").send("Invalid application ID.");
+  }
+
+  try {
+    const result = await getHiredClassCalendar(
+      applicationId,
+      req.query.expires,
+      req.query.sig
+    );
+
+    if (result.status !== 200) {
+      return res.status(result.status).type("text/plain").send(result.message);
+    }
+
+    return res
+      .status(200)
+      .set({
+        "Content-Type": "text/calendar; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="class-schedule.ics"',
+      })
+      .send(result.content);
+  } catch (error) {
+    console.error("Class calendar download failed:", error.message);
+
+    return res
+      .status(500)
+      .type("text/plain")
+      .send("Could not generate the calendar.");
   }
 });
 

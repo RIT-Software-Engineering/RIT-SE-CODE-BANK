@@ -41,6 +41,7 @@ const newJobTemplate = {
   semesterCode: "",
   gradeRequirement: null,
   courseTakenRequirement: false,
+  isPublic: true,
 };
 
 /**
@@ -74,6 +75,7 @@ export default function EditPositionModal({
     defaultValues: (isEditMode || isCopyMode)
       ? {
         ...job,
+        isPublic: job.isPublic ?? true,
         startDate: formatDateToInputValue(job.startDate),
         endDate: formatDateToInputValue(job.endDate),
         jobSchedules: (job.jobSchedules || []).map((sch) => ({

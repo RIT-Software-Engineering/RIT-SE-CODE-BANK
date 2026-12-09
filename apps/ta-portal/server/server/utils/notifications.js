@@ -99,6 +99,7 @@ async function dispatchNotification(userId, { subject, message, userEmail }) {
  */
 async function dispatchTemplated(userId, { event, context = {}, role, subject, userEmail }) {
   const url = `${DEFAULT_SERVICE_URL}${NOTIFICATION_API_EXTENSION}/dispatch/${encodeURIComponent(APP_ID)}`;
+  console.log("Notification dispatch URL:", url);
   const payload = { userId, userEmail, event, context, ...(role ? { role } : {}), ...(subject ? { subject } : {}) };
   const res = await fetchImpl(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
   if (!res.ok) {

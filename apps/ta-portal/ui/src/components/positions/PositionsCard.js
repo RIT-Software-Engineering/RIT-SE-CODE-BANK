@@ -216,7 +216,7 @@ const sendJob = async () => {
         <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={handleMenuClose}>
           <MenuItem onClick={() => { setIsViewingDetails(true); handleMenuClose(); }}>View Details</MenuItem>
           <MenuItem onClick={() => { setIsViewingNotes(true); handleMenuClose(); }}>View Notes</MenuItem>
-          {(status=='OPEN' &&showSendOffer)&&<MenuItem onClick={() => { setIsSendingJob(true); handleMenuClose(); }} >Send Offer Directly To Student</MenuItem>}
+          {onReactivate && (status === "OPEN") && <MenuItem onClick={() => { setIsSendingJob(true); handleMenuClose(); }}>Send Offer Directly To Student</MenuItem>}
           <MenuItem onClick={() => { setIsViewingNotes(true); handleMenuClose(); }}>View Position History</MenuItem>
           {(onReactivate || onOnHold || onInactive) && <Divider />}
           {(onOnHold && status !== 'ONHOLD') && (<MenuItem onClick={() => { onOnHold(position.id); handleMenuClose(); }}>Put Position on Hold </MenuItem>)}
