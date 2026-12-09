@@ -25,7 +25,7 @@ export function UserRow({ user, role, onEdit }) {
             if (position.jobPositionStatus === "OPEN") {
                 offers = offers + position.maxTAs
                 if (position.jobPositionApplicationHistory.length > 0) {
-                    position.jobPositionApplicationHistory.map((application) => {
+                    position.jobPositionApplicationHistory?.map((application) => {
                         if (application.jobApplicationStatus === "HIRED" || application.jobApplicationStatus === "ACCEPTED_OFFER" || application.jobApplicationStatus === "PENDING_OFFER") {
                             offers = offers - 1;
                         }
@@ -76,7 +76,7 @@ export function UserRow({ user, role, onEdit }) {
                 </Box>
             )
         }
-        return positions.map((position) => {
+        return positions?.map((position) => {
             if (position.jobPositionStatus == "OPEN") {
                 let offers = 0;
                 let offers_made = 0;
@@ -147,7 +147,7 @@ export function UserRow({ user, role, onEdit }) {
     };
 
     const renderMadeOffersModalContent = (positions) => {
-        const matchingApplications = positions.flatMap((position) =>
+        const matchingApplications = positions?.flatMap((position) =>
             position.jobPositionApplicationHistory
                 ?.filter((application) =>
                     ["HIRED", "ACCEPTED_OFFER", "PENDING_OFFER"].includes(
@@ -164,7 +164,7 @@ export function UserRow({ user, role, onEdit }) {
                 )) ?? []
         );
 
-        if (matchingApplications.length === 0) {
+        if (matchingApplications?.length === 0) {
             return <Box>No offers made.</Box>;
         }
 

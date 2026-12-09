@@ -6,6 +6,7 @@ import FormStepTwo from "./form-steps/FormStepTwo";
 import FormStepThree from "./form-steps/FormStepThree";
 import DisplayField from "../../common/fields/DisplayField";
 import { useState, useEffect } from "react";
+import { Controller } from "react-hook-form";
 import {
   Box,
   Button,
@@ -14,6 +15,8 @@ import {
   StepLabel,
   CircularProgress,
   Divider,
+  FormControlLabel,
+  Checkbox,
 } from "@mui/material";
 
 const steps = ["Course Details", "Position Logistics", "Schedule"];

@@ -11,6 +11,8 @@ import {
   MenuItem,
   Select,
   TextField,
+  Checkbox,
+  FormControlLabel,
 } from "@mui/material";
 
 /**
@@ -32,6 +34,21 @@ export default function FormStepTwo({ register, control, errors }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <PrerequisiteCheckboxes register={register} control={control} />
+      <Controller
+        name="isPublic"
+        control={control}
+        render={({ field }) => (
+          <FormControlLabel
+            label="Public position"
+            control={
+              <Checkbox
+                checked={field.value === true}
+                onChange={(event) => field.onChange(event.target.checked)}
+              />
+            }
+          />
+        )}
+      />
       
       <Controller
         name="gradeRequirement"

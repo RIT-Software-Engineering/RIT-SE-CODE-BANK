@@ -15,6 +15,7 @@ import {
 import PositionTracker from './EmployerAndAdmin/PositionTracker';
 import ViewablePositionForm from './EmployerAndAdmin/ViewablePositionForm';
 import { positionStatusEnumToString } from '@/constants/positionStatusConstants';
+import SendPositionModal from './EmployerAndAdmin/SendPositionModal';
 
 import {
   Checkbox,
@@ -85,6 +86,7 @@ export default function PositionsCard({
   showApproveRejectActions,
   showTracker,
   onCopy,
+  showSendOffer,
   isFavorited = false,
   onFavoriteToggle
 }) {
@@ -96,7 +98,6 @@ export default function PositionsCard({
   const [isViewingNotes, setIsViewingNotes] = useState(false);
   const [isConfirmingApplication, setIsConfirmingApplication] = useState(false);
   const [isCheckingHiredStatus, setIsCheckingHiredStatus] = useState(false);
-
   const [isSendingJob, setIsSendingJob] = useState(false);
 
   const hasApplied =
@@ -134,6 +135,10 @@ export default function PositionsCard({
     const unmetReasons = requirements.filter((req) => !req.met).map((req) => req.text);
     return { details: requirements, isOverallEligible, reason: unmetReasons.join(' and ') };
   }, [currentUser, position]);
+
+const sendJob = async () => {
+    console.log('yay')
+  }
 
   const handleApplyClick = async () => {
     if (!position?.semesterCode) {
@@ -210,6 +215,8 @@ export default function PositionsCard({
         </IconButton>
         <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={handleMenuClose}>
           <MenuItem onClick={() => { setIsViewingDetails(true); handleMenuClose(); }}>View Details</MenuItem>
+          <MenuItem onClick={() => { setIsViewingNotes(true); handleMenuClose(); }}>View Notes</MenuItem>
+          {onReactivate && (status === "OPEN") && <MenuItem onClick={() => { setIsSendingJob(true); handleMenuClose(); }}>Send Offer Directly To Student</MenuItem>}
           <MenuItem onClick={() => { setIsViewingNotes(true); handleMenuClose(); }}>View Position History</MenuItem>
           {(onReactivate || onOnHold || onInactive) && <Divider />}
           {(onOnHold && status !== 'ONHOLD') && (<MenuItem onClick={() => { onOnHold(position.id); handleMenuClose(); }}>Put Position on Hold </MenuItem>)}
@@ -331,6 +338,9 @@ export default function PositionsCard({
           userRole={currentUser.role}
           onClose={() => setIsViewingNotes(false)}
         />
+      )}
+      {isSendingJob && (
+        <SendPositionModal position={position} onClose={() => setIsSendingJob(false)} onSendSuccess={sendJob} user={currentUser} />
       )}
 
       <ConfirmationModal

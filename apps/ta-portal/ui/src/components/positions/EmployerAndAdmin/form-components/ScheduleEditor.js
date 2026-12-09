@@ -18,6 +18,25 @@ import {
 } from "@mui/material";
 import { Delete as TrashIcon } from "@mui/icons-material";
 
+export function getTimeSlotError(slot) {
+  if (!slot?.dayOfWeek || !slot.startTime || !slot.endTime) {
+    return "Choose a day, start time, and end time.";
+  }
+
+  // Native time inputs produce zero-padded 24-hour times.
+  const clock = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
+  if (!clock.test(slot.startTime) || !clock.test(slot.endTime)) {
+    return "Enter valid class times.";
+  }
+
+  const withSeconds = (time) => time.length === 5 ? `${time}:00` : time;
+  if (withSeconds(slot.endTime) <= withSeconds(slot.startTime)) {
+    return "End time must be after start time.";
+  }
+
+  return "";
+}
+
 /**
  * ScheduleEditor component allows editing a weekly schedule with days and time ranges.
  * Users can add, update, and remove schedule entries, and the changes are
@@ -34,6 +53,7 @@ export default function ScheduleEditor({
   onSchedulesChange,
 }) {
   const [schedules, setSchedules] = useState(initialSchedules);
+  const [addError, setAddError] = useState("");
   const [newSchedule, setNewSchedule] = useState({
     dayOfWeek: "Monday",
     startTime: "",
@@ -65,15 +85,15 @@ export default function ScheduleEditor({
   const handleNewScheduleInputChange = (e) => {
     const { name, value } = e.target;
     setNewSchedule((prev) => ({ ...prev, [name]: value }));
+    setAddError("");
   };
 
   const handleAddSchedule = () => {
-    if (!newSchedule.startTime || !newSchedule.endTime) {
-      alert("Please set a start and end time.");
-      return;
-    }
-    const updatedSchedules = [...schedules, newSchedule];
-    triggerParentUpdate(updatedSchedules);
+    const error = getTimeSlotError(newSchedule);
+    setAddError(error);
+    if (error) return;
+
+    triggerParentUpdate([...schedules, newSchedule]);
     setNewSchedule({ dayOfWeek: "Monday", startTime: "", endTime: "" });
   };
 
@@ -121,6 +141,8 @@ export default function ScheduleEditor({
                 onChange={(e) => handleTimeChange(index, "endTime", e.target.value)}
                 fullWidth
                 size="small"
+                error={Boolean(getTimeSlotError(schedule))}
+                helperText={getTimeSlotError(schedule)}
                 sx={(theme) => ({
             "& .MuiOutlinedInput-root": {
               backgroundColor:
@@ -183,6 +205,8 @@ export default function ScheduleEditor({
           label="End Time"
           value={newSchedule.endTime}
           onChange={handleNewScheduleInputChange}
+          error={Boolean(addError)}
+          helperText={addError}
           size="small"
           InputLabelProps={{ shrink: true }}
           sx={(theme) => ({ flex: 1, width: '100%',

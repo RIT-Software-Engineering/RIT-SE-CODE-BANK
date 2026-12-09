@@ -115,7 +115,7 @@ export default function ApplicationCard({
   };
 
   const handleResumeClick = async (resumeId) => {
-    try{
+    try {
       const response = await getResumeById(resumeId);
 
       const blob = await response.blob();
@@ -126,13 +126,13 @@ export default function ApplicationCard({
       window.addEventListener('beforeunload', () => {
         URL.revokeObjectURL(url);
       });
-    }catch(error){
+    } catch (error) {
       showNotification(error.message || 'An error occurred. Failed to fetch resume.', 'error');
     }
   }
 
   const handleCoverLetterClick = async (coverLetterId) => {
-    try{
+    try {
       const response = await getCoverLetterById(coverLetterId);
 
       const blob = await response.blob();
@@ -143,7 +143,7 @@ export default function ApplicationCard({
       window.addEventListener('beforeunload', () => {
         URL.revokeObjectURL(url);
       });
-    }catch(error){
+    } catch (error) {
       showNotification(error.message || 'An error occurred. Failed to fetch cover letter.', 'error');
     }
   }
@@ -317,7 +317,7 @@ export default function ApplicationCard({
                       textDecoration: 'none',
                     }
                   }}
-                  onClick={()=> handleCoverLetterClick(coverLetter.id)}
+                  onClick={() => handleCoverLetterClick(coverLetter.id)}
                 >
                   {coverLetter.name || 'View Cover Letter'}
                 </Typography>

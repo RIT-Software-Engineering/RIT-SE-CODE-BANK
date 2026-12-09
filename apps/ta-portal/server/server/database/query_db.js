@@ -15,6 +15,11 @@ const {
 const { verifyPassword, hashPassword } = require("../config/passwordHashes");
 // Notifications: call the notification service directly (no shared client)
 const { dispatchTemplated } = require('../utils/notifications');
+const {
+  buildClassCalendarLink,
+  validClassCalendarLink,
+  buildClassCalendar,
+} = require("../utils/classCalendar");
 
 // Build a stable deep link back into the TA Portal UI for CTAs in notifications.
 // Uses TA_PORTAL_BASE_URL or defaults to http://localhost:3000 for dev.
@@ -174,6 +179,7 @@ async function getOpenJobPositions(
         searchClause,
         filterClause,
         appliedClause,
+        { isPublic: true },
       ],
     };
 
@@ -182,9 +188,9 @@ async function getOpenJobPositions(
       include: {
         course: true,
         jobSchedules: true,
-        employer:{
-          include:{
-            user:true,
+        employer: {
+          include: {
+            user: true,
           }
         }
       },
@@ -206,7 +212,7 @@ async function getOpenJobPositions(
           !position.gradeRequirement ||
           (courseHistory?.grade &&
             gradetoNumericValue[courseHistory.grade] >=
-              gradetoNumericValue[position.gradeRequirement]);
+            gradetoNumericValue[position.gradeRequirement]);
         const isEligible = gradStatusMatch && courseTakenMatch && gradeMatch;
         return filters.eligibility === "Eligible" ? isEligible : !isEligible;
       });
@@ -244,9 +250,9 @@ async function getJobPositionsByOwner(
       include: {
         course: true,
         jobSchedules: true,
-        employer:{
-          include:{
-            user:true,
+        employer: {
+          include: {
+            user: true,
           }
         }
       },
@@ -278,9 +284,9 @@ async function getAllJobPositions(searchTerm = "", filters = {}) {
       include: {
         course: true,
         jobSchedules: true,
-        employer:{
-          include:{
-            user:true,
+        employer: {
+          include: {
+            user: true,
           }
         }
       },
@@ -299,6 +305,9 @@ async function getAllJobPositions(searchTerm = "", filters = {}) {
  * @returns {Promise<object>} The newly created JobPosition object with all relations.
  */
 async function createJobPosition(positionData, employerData) {
+  // Validate dates and schedules before creating the position
+  validateJobPositionSchedule(positionData);
+
   const {
     jobSchedules,
     semesterCode,
@@ -313,6 +322,7 @@ async function createJobPosition(positionData, employerData) {
     courseTakenRequirement,
     startDate,
     endDate,
+    isPublic = true,
   } = positionData;
 
   const { username, fname, lname } = employerData;
@@ -338,8 +348,9 @@ async function createJobPosition(positionData, employerData) {
           courseTakenRequirement: courseTakenRequirement,
           startDate: startDate,
           endDate: endDate,
+          isPublic: isPublic,
           jobSchedules: {
-            create: (jobSchedules || []).map((sch) => ({
+            create: jobSchedules.map((sch) => ({
               dayOfWeek: sch.dayOfWeek,
               startTime: sch.startTime,
               endTime: sch.endTime,
@@ -370,26 +381,101 @@ async function createJobPosition(positionData, employerData) {
     return newPosition;
   } catch (error) {
     if (error.code === "P2002") {
-      throw new Error(`A job position with ID ${newJobId} already exists.`);
+      throw new Error(
+        `A job position with ID ${newJobId} already exists.`
+      );
     }
+
     console.error(`Failed to create position:`, error);
     throw new Error(`Could not create job position.`);
   }
 }
 
 /**
+ * Validates the dates and schedules for a job position.
+ *
+ * @param {object} positionData The position data to validate.
+ * @throws {Error} If the dates or schedules are invalid.
+ */
+function validateJobPositionSchedule(positionData) {
+  const { startDate, endDate, jobSchedules } = positionData;
+
+  const fail = (message) => {
+    const error = new Error(message);
+    error.statusCode = 400;
+    throw error;
+  };
+
+  // Validate that both dates exist
+  if (!startDate || !endDate) {
+    fail("A start date and end date are required.");
+  }
+
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+
+  // Validate date format
+  if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+    fail("Invalid start date or end date.");
+  }
+
+  // Ensure dates are in chronological order
+  if (end < start) {
+    fail("The end date cannot be before the start date.");
+  }
+
+  // Require at least one schedule
+  if (!Array.isArray(jobSchedules) || jobSchedules.length === 0) {
+    fail("At least one time slot is required.");
+  }
+
+  // Validate each schedule
+  jobSchedules.forEach((schedule, index) => {
+    const { dayOfWeek, startTime, endTime } = schedule;
+
+    if (!dayOfWeek || !startTime || !endTime) {
+      fail(`Time slot ${index + 1} requires a day, start time, and end time.`);
+    }
+
+    const start = new Date(startTime);
+    const end = new Date(endTime);
+
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+      fail(`Time slot ${index + 1} contains an invalid time.`);
+    }
+
+    const startSeconds =
+      start.getUTCHours() * 3600 +
+      start.getUTCMinutes() * 60 +
+      start.getUTCSeconds();
+
+    const endSeconds =
+      end.getUTCHours() * 3600 +
+      end.getUTCMinutes() * 60 +
+      end.getUTCSeconds();
+
+    if (endSeconds <= startSeconds) {
+      fail(`Time slot ${index + 1}: End time must be after start time.`);
+    }
+  });
+}
+
+/**
  * Modifies an existing job position and its schedules in a single atomic transaction.
  * @param {string} jobId - The ID of the job position to modify.
  * @param {object} positionData - The updated data for the job position.
- * @param {object} commentData - The comment data for the job position (including the author and comment).
- * @returns {Promise<object>} A promise that resolves to the modified job position with its relations.
+ * @param {object} commentData - The comment data for the job position.
+ * @returns {Promise<object>} The modified job position with its relations.
  */
 async function updateJobPosition(jobId, positionData, commentData) {
+  validateJobPositionSchedule(positionData);
+
   const {
     jobSchedules,
     location,
     locationType,
     maxTAs,
+    isPublic,
     startDate,
     endDate,
     jobPositionStatus,
@@ -398,26 +484,30 @@ async function updateJobPosition(jobId, positionData, commentData) {
     courseTakenRequirement,
   } = positionData;
 
+  if (isPublic !== undefined && typeof isPublic !== "boolean") {
+    throw new Error("isPublic must be a boolean.");
+  }
+
   const { fname, lname, comment } = commentData;
 
   try {
     const updatedPosition = await prisma.$transaction(async (tx) => {
-      // Update the job position
       const position = await tx.jobPosition.update({
         where: { id: jobId },
         data: {
-          location: location,
-          locationType: locationType,
-          maxTAs: maxTAs,
-          startDate: startDate,
-          endDate: endDate,
-          jobPositionStatus: jobPositionStatus,
-          graduateStatusRequirement: graduateStatusRequirement,
-          gradeRequirement: gradeRequirement,
-          courseTakenRequirement: courseTakenRequirement,
+          location,
+          locationType,
+          maxTAs,
+          ...(isPublic !== undefined ? { isPublic } : {}),
+          startDate,
+          endDate,
+          jobPositionStatus,
+          graduateStatusRequirement,
+          gradeRequirement,
+          courseTakenRequirement,
           jobSchedules: {
             deleteMany: {},
-            create: (jobSchedules || []).map((sch) => ({
+            create: jobSchedules.map((sch) => ({
               dayOfWeek: sch.dayOfWeek,
               startTime: sch.startTime,
               endTime: sch.endTime,
@@ -430,7 +520,6 @@ async function updateJobPosition(jobId, positionData, commentData) {
         },
       });
 
-      // Create a comment for the updated position
       await tx.comment.create({
         data: {
           foreignTableName: "JobPosition",
@@ -657,7 +746,7 @@ async function applyForJobPosition(applicationDetails) {
       },
     });
 
-  // Notify stakeholders + candidate
+    // Notify stakeholders + candidate
     try {
       const { employerEmail } = await getCourseStakeholders(newApp.jobPositionId);
       const candidateUserId = String(newApp.candidateEmail).split('@', 1)[0].toLowerCase();
@@ -667,7 +756,7 @@ async function applyForJobPosition(applicationDetails) {
         userEmail: newApp.candidateEmail,
         subject: 'TA Application Status Update',
         context: {
-          recipient: { name: `${newApp.candidateFName} ${newApp.candidateLName}` , email: newApp.candidateEmail },
+          recipient: { name: `${newApp.candidateFName} ${newApp.candidateLName}`, email: newApp.candidateEmail },
           item: {
             id: jobPositionId,
             title: jobPosition.course.name,
@@ -725,6 +814,232 @@ async function applyForJobPosition(applicationDetails) {
   }
 }
 
+/**
+ * Creates a new job application record for a candidate.
+ * @param {object} applicationDetails - The application data.
+ * @param {string} applicationDetails.candidateUsername - The username of the candidate.
+ * @param {number} applicationDetails.candidateUID - The UID of the candidate.
+ * @param {string} applicationDetails.jobPositionId - The ID of the job position.
+ * @param {number} applicationDetails.resumeId - The ID of the resume being used for the application.
+ * @param {string} applicationDetails.jobPositionApplicationFormData - The JSON string of the form data.
+ * @returns {Promise<object>} A promise that resolves to the newly created application record.
+ */
+async function sendOfferToCandidate(applicationDetails) {
+  try {
+    const {
+      candidateUsername,
+      jobPositionId,
+      jobPositionApplicationFormData,
+      employerFName,
+      employerLName,
+    } = applicationDetails;
+
+    if (!candidateUsername || !jobPositionId || !jobPositionApplicationFormData) {
+      throw new Error(
+        "Missing required fields: candidate username, job position ID, or form data."
+      );
+    }
+
+    const [candidate, jobPosition, resume] = await Promise.all([
+      prisma.candidate.findUnique({
+        where: { username: candidateUsername },
+      }),
+      prisma.jobPosition.findUnique({
+        where: { id: jobPositionId },
+        include: {
+          course: true,
+          employer: { include: { user: true } },
+        },
+      }),
+      prisma.resume.findFirst({
+        where: { username: candidateUsername },
+      }),
+    ]);
+
+    if (!candidate) {
+      throw new Error("Candidate " + candidateUsername + " not found.");
+    }
+
+    if (!jobPosition) {
+      throw new Error("Job Position " + jobPositionId + " not found.");
+    }
+
+    const existing = await prisma.jobPositionApplicationHistory.findFirst({
+      where: { username: candidateUsername, jobPositionId },
+    });
+
+    let newApp;
+
+    if (existing) {
+      if (existing.jobApplicationStatus !== "PENDING_OFFER") {
+        await changeCandidateApplicationStatus(
+          employerFName + " " + employerLName,
+          existing.id,
+          "PENDING_OFFER",
+          "Employer/admin sent and offered a position to a student."
+        );
+      }
+
+      newApp = await prisma.jobPositionApplicationHistory.findUnique({
+        where: { id: existing.id },
+      });
+    } else {
+      console.log("Incoming form data:", jobPositionApplicationFormData);
+
+      let formData;
+      try {
+        formData =
+          typeof jobPositionApplicationFormData === "string"
+            ? JSON.parse(jobPositionApplicationFormData)
+            : jobPositionApplicationFormData;
+      } catch {
+        throw new Error(
+          "Invalid jobPositionApplicationFormData: JSON parse failed"
+        );
+      }
+
+      if (
+        !formData?.fname ||
+        !formData.lname ||
+        !formData.email ||
+        formData.uid === undefined ||
+        formData.uid === null
+      ) {
+        throw new Error(
+          "Missing required form fields (fname, lname, email, uid)"
+        );
+      }
+
+      const candidateYear =
+        formData.candidateYear ??
+        (formData.year ? parseInt(formData.year, 10) : 0);
+
+      if (
+        candidateYear === undefined ||
+        isNaN(candidateYear) ||
+        candidateYear < 0
+      ) {
+        throw new Error("Invalid or missing candidateYear");
+      }
+
+      newApp = await prisma.jobPositionApplicationHistory.create({
+        data: {
+          username: candidateUsername,
+          candidateUID: formData.uid,
+          jobPositionId,
+          resumeId: resume?.id ?? null,
+          jobApplicationStatus: "PENDING_OFFER",
+          candidateFName: formData.fname,
+          candidateLName: formData.lname,
+          candidatePronouns: formData.pronouns ?? "",
+          candidateEmail: formData.email,
+          candidateMajor: formData.major ?? "",
+          candidateYear,
+          candidateGrade: formData.grade ?? null,
+          wasPriorEmployeeForThisCourse:
+            !!formData.wasPriorEmployeeForThisCourse,
+          wasPriorEmployeeForOtherCourses:
+            !!formData.wasPriorEmployeeForOtherCourses,
+          priorEmploymentHistory:
+            formData.priorEmploymentHistory
+              ?.map((i) => i.courseCode)
+              .join(", ") ?? null,
+        },
+      });
+
+      await prisma.comment.create({
+        data: {
+          foreignTableName: "JobPositionApplicationHistory",
+          foreignKey: String(newApp.id),
+          author: employerFName + " " + employerLName,
+          status: "PENDING_OFFER",
+          comment: "Employer/admin sent and offered a position to a student.",
+          timestamp: new Date(),
+        },
+      });
+    }
+
+    if (!newApp) {
+      throw new Error("Application record could not be loaded.");
+    }
+
+    // Both new and existing offers reach this notification code.
+    const notifyOfferEmail = async (userEmail, role) => {
+      const owner = jobPosition.employer.user;
+      const candidateName =
+        newApp.candidateFName + " " + newApp.candidateLName;
+      const ownerName = owner.fname + " " + owner.lname;
+
+      const item = {
+        id: jobPositionId,
+        title: jobPosition.course.name,
+        ownerName,
+        ownerEmail: owner.email,
+      };
+
+      if (role === "employer") {
+        item.candidateName = candidateName;
+        item.candidateEmail = newApp.candidateEmail;
+      }
+
+      console.log("Sending offer email:", {
+        role,
+        userEmail,
+        applicationId: newApp.id,
+      });
+
+      const result = await dispatchTemplated(
+        String(userEmail).split("@")[0].toLowerCase(),
+        {
+          event: "application_status_changed",
+          role,
+          userEmail,
+          subject: "TA Application Status Update",
+          context: {
+            recipient: {
+              name: role === "candidate" ? candidateName : ownerName,
+              email: userEmail,
+            },
+            item,
+            status: { new: "PENDING_OFFER" },
+            flags: { applied: true },
+            cta: {
+              url: await buildAppLink({
+                jobPositionId,
+                applicationId: newApp.id,
+              }),
+            },
+            appName: "TA Portal",
+          },
+        }
+      );
+
+      console.log("Offer notification result:", { role, result });
+      return result;
+    };
+
+    try {
+      await notifyOfferEmail(newApp.candidateEmail, "candidate");
+    } catch (error) {
+      console.error("Candidate offer notification failed:", error);
+    }
+
+    try {
+      const stakeholders = await getCourseStakeholders(newApp.jobPositionId);
+
+      if (stakeholders?.employerEmail) {
+        await notifyOfferEmail(stakeholders.employerEmail, "employer");
+      }
+    } catch (error) {
+      console.error("Employer offer notification failed:", error);
+    }
+
+    return newApp;
+  } catch (error) {
+    console.error("Error in send offer to candidate:", error);
+    throw error;
+  }
+}
 
 /**
  * Helper function to get the application (current used for deletion of application and cover letter file specifically)
@@ -872,9 +1187,10 @@ async function changeCandidateApplicationStatus(
           where: { id: appUpdate.jobPositionId },
           include: {
             course: true,
-            employer: { include: { user: true } 
+            employer: {
+              include: { user: true }
+            }
           }
-        }
         });
         if (jobPos) {
           const acceptedCount = await tx.jobPositionApplicationHistory.count({
@@ -900,14 +1216,14 @@ async function changeCandidateApplicationStatus(
   }
 
   // Notifications
-try {
-  const details = await getApplicationDetailsForNotify(applicationId);
-  if (!details) throw new Error("Application not found for notify");
+  try {
+    const details = await getApplicationDetailsForNotify(applicationId);
+    if (!details) throw new Error("Application not found for notify");
 
-  const { candidateName, candidateEmail, jobPositionId } = details;
+    const { candidateName, candidateEmail, jobPositionId } = details;
 
-  // All application status changes use the same event name
-  const eventType = "application_status_changed";
+    // All application status changes use the same event name
+    const eventType = "application_status_changed";
 
   {
     const candidateUserId = String(candidateEmail).split('@', 1)[0].toLowerCase();
@@ -1107,7 +1423,8 @@ async function hireCandidateForJobPosition(
       where: { id: jobPositionId },
       include: {
         course: true,
-        employer: { include: { user: true } }
+        employer: { include: { user: true } },
+        jobSchedules: true
       }
     });
 
@@ -1148,7 +1465,7 @@ async function hireCandidateForJobPosition(
     try {
       const details = await getApplicationDetailsForNotify(applicationId);
       if (details) {
-  const { candidateName, candidateEmail, jobPositionId } = details;
+        const { candidateName, candidateEmail, jobPositionId } = details;
         const { emails: stakeholderEmails } = await getCourseStakeholders(
           jobPositionId
         );
@@ -1166,8 +1483,23 @@ async function hireCandidateForJobPosition(
               status: { new: 'HIRED' },
               comment: messageData?.comment || "",
               flags: { hired: true },
-              cta: { url: await buildAppLink({ jobPositionId, applicationId }) },
+              cta: { url: buildClassCalendarLink(updatedApplication.id) },
               appName: 'TA Portal',
+
+              classSchedule: {
+                applicationId,
+                positionId: jobPosition.id,
+                title: [jobPosition.courseCode, jobPosition.course?.name]
+                  .filter(Boolean)
+                  .join(" — "),
+                startDate: jobPosition.startDate,
+                endDate: jobPosition.endDate,
+                slots: jobPosition.jobSchedules.map(({ dayOfWeek, startTime, endTime }) => ({
+                  dayOfWeek,
+                  startTime,
+                  endTime,
+                })),
+              },
             },
           });
         }
@@ -1184,7 +1516,7 @@ async function hireCandidateForJobPosition(
               subject: 'TA Application Status Update',
               context: {
                 // generic
-                recipient: { name: `${jobPosition.employer.user.fname} ${jobPosition.employer.user.lname}` , email: employerEmail },
+                recipient: { name: `${jobPosition.employer.user.fname} ${jobPosition.employer.user.lname}`, email: employerEmail },
                 item: {
                   id: jobPositionId,
                   title: jobPosition.course?.name,
@@ -1244,6 +1576,49 @@ async function hireCandidateForJobPosition(
     console.error("Error in hireCandidateForJobPosition:", error);
     throw error;
   }
+}
+
+async function getHiredClassCalendar(applicationId, expires, sig) {
+  if (!validClassCalendarLink(applicationId, expires, sig)) {
+    return { status: 403, message: "This calendar link is invalid or expired." };
+  }
+
+  const application = await prisma.jobPositionApplicationHistory.findFirst({
+    where: {
+      id: applicationId,
+      jobApplicationStatus: "HIRED",
+    },
+    select: {
+      jobPosition: {
+        select: {
+          courseCode: true,
+          sectionNumber: true,
+          startDate: true,
+          endDate: true,
+          course: { select: { name: true } },
+          jobSchedules: {
+            select: {
+              id: true,
+              dayOfWeek: true,
+              startTime: true,
+              endTime: true,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!application) {
+    return { status: 404, message: "No hired application is available for this link." };
+  }
+
+  const content = await buildClassCalendar(application.jobPosition);
+  if (!content) {
+    return { status: 422, message: "This position has no meetings in its date range." };
+  }
+
+  return { status: 200, content };
 }
 
 /**
@@ -1518,8 +1893,8 @@ async function getCandidateApplications(
           jobSchedules: {
             select: { dayOfWeek: true, startTime: true, endTime: true },
           },
-          employer:{
-            include:{
+          employer: {
+            include: {
               user: true
             },
           },
@@ -1680,18 +2055,18 @@ async function getCandidateApplicationsAsAdmin() {
  */
 async function getAllApplicationsForAdmin(search = '', searchType = 'course', filters = {}) {
   const whereClause = {};
-  
+
   // Validate and sanitize search input to prevent performance issues
   if (search && search.length > 100) {
     throw new Error('Search query too long (max 100 characters)');
   }
-  
+
   // Handle search by course code or name
   if (search && searchType === 'course') {
     whereClause.OR = [
-  { courseCode: { contains: search } },
-  { course: { is: { name: { contains: search } } } }
-];
+      { courseCode: { contains: search } },
+      { course: { is: { name: { contains: search } } } }
+    ];
   }
 
   // Filter by semester
@@ -2025,7 +2400,7 @@ async function getUserProfile(username) {
             include: {
               resumes: true,
               courseHistory: { include: { course: true } },
-              jobPositionApplicationHistory: { 
+              jobPositionApplicationHistory: {
                 include: { jobPosition: true }
               },
               employee: {
@@ -2048,16 +2423,16 @@ async function getUserProfile(username) {
         include: {
           employer: {
             include: {
-              jobPositions: { 
-                include: { 
-                  course: true, 
-                  jobSchedules: true, 
+              jobPositions: {
+                include: {
+                  course: true,
+                  jobSchedules: true,
                   jobPositionApplicationHistory: {
                     include: {
                       resume: true,
                     }
                   }
-                } 
+                }
               },
             },
           },
@@ -2474,14 +2849,14 @@ async function updatePrimaryResume(candidateUsername, resumeId) {
  * @param {number} resumeId 
  * @returns {Promise<object>} A promise that resolves to the resume with the matching id.
  */
-async function getResumeById(resumeId){
-  try{
+async function getResumeById(resumeId) {
+  try {
     return await prisma.resume.findUnique({
-      where:{
+      where: {
         id: resumeId,
       },
     });
-  } catch(error){
+  } catch (error) {
     console.error("Error getting resume:", error);
     throw error;
   }
@@ -2574,13 +2949,13 @@ async function deleteResume(resumeId) {
       if (associatedApplication) {
         const softDeletedResume = await tx.resume.update({
           where: { id: resumeId },
-          data: { 
+          data: {
             isSoftDeleted: true,
             isPrimary: false
           }
         })
         return softDeletedResume
-      } else{
+      } else {
         // Otherwise, delete the actual resume record.
         const deletedResume = await tx.resume.delete({
           where: { id: resumeId },
@@ -2601,22 +2976,22 @@ async function deleteResume(resumeId) {
  */
 async function checkResumeDeleteStatus(resumeId) {
   const resume = await prisma.resume.findUnique({
-    where:{
+    where: {
       id: resumeId
     }
   })
-  
-  if (resume.isSoftDeleted){
+
+  if (resume.isSoftDeleted) {
     const resumeCount = await prisma.jobPositionApplicationHistory.count({
       where: {
         resumeId: resume.id,
       }
     });
-    
+
     // If no other applications use it, fully delete it
     if (resumeCount === 0) {
       await prisma.resume.delete({
-        where:{
+        where: {
           id: resume.id
         }
       })
@@ -2657,14 +3032,14 @@ async function addNewCoverLetter(username, coverLetterURL, name) {
  * @param {number} coverLetterId 
  * @returns {Promise<object>} A promise that resolves to the cover letter with the matching id.
  */
-async function getCoverLetterById(coverLetterId){
-  try{
+async function getCoverLetterById(coverLetterId) {
+  try {
     return await prisma.CoverLetter.findUnique({
-      where:{
+      where: {
         id: coverLetterId,
       },
     });
-  } catch(error){
+  } catch (error) {
     console.error("Error getting cover letter:", error);
     throw error;
   }
@@ -2676,13 +3051,13 @@ async function getCoverLetterById(coverLetterId){
  * @returns {Promise<object>} A promise that resolves to the deleted cover letter entry.
  */
 async function deleteCoverLetter(coverLetterId) {
-  try{
+  try {
     return await prisma.CoverLetter.delete({
-      where:{
+      where: {
         id: coverLetterId
       },
     });
-  } catch(error){
+  } catch (error) {
     console.error("Error deleting cover letter:", error);
     throw error;
   }
@@ -2996,6 +3371,7 @@ module.exports = {
   getCandidateHiredStatus,
   changeCandidateApplicationStatus,
   hireCandidateForJobPosition,
+  getHiredClassCalendar,
   isJobPositionFull,
   getUser,
   authenticateUser,
@@ -3041,6 +3417,7 @@ module.exports = {
   getCandidateFavorites,
   addCandidateFavorite,
   removeCandidateFavorite,
+  sendOfferToCandidate,
 };
 
 // Add process exit handlers to disconnect Prisma Client gracefully.
