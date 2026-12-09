@@ -24,7 +24,12 @@ router.get('/user-role', async (req: Request, res: Response) => {
 
     res.json({ role: user.role });
   } catch (error) {
-    res.status(500).json({ error: 'Server error.' });
+    console.error("USER ROLE ERROR:", error);
+
+    res.status(500).json({
+      error: 'Server error.',
+      details: error instanceof Error ? error.message : String(error)
+    });
   }
 });
 

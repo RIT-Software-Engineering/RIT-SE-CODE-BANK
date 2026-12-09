@@ -1,5 +1,5 @@
 
-name: rit-se-code-bank
+name: proto-apps
 
 services:
   mariadb:
@@ -10,13 +10,19 @@ services:
       MARIADB_USER: ${DB_USER}
       MARIADB_PASSWORD: ${DB_PASSWORD}
       MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     volumes:
       - mariadb_data:/var/lib/mysql
     ports:
       - "7706:3306"
     restart: unless-stopped
 
-  backend:
+  teambuilding-backend:
     image: teambuilding-backend:${TAG:-latest}
     container_name: teambuilding-backend-container
     environment:
@@ -24,25 +30,26 @@ services:
     ports:
       - "7000:3000"
     depends_on:
-      - mariadb
+      mariadb:
+            condition: service_healthy
     restart: unless-stopped
 
-  frontend:
+  teambuilding-frontend:
     image: teambuilding-frontend:${TAG:-latest}
     container_name: teambuilding-frontend-container
     ports:
       - "7001:3000"
     depends_on:
-      - backend
+      - teambuilding-backend
     restart: unless-stopped
 
-  proto-app:
+  proto-frontend:
     image: proto-app:${TAG:-latest}
     container_name: proto-app-container
     ports:
       - "7002:3000"
     depends_on:
-      - backend
+      - teambuilding-backend
     restart: unless-stopped
 
 volumes:

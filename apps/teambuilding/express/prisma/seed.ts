@@ -1,190 +1,284 @@
-//seed data is data that will show up and override any changes made to the database every time it is reset
 
-import { PrismaClient } from '@prisma/client';
+
+import { PrismaClient, Role } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
 async function main() {
+  await prisma.$transaction(async (tx) => {
+    // Create or update users using their unique usernames.
+    const userData: {
+      username: string;
+      firstName?: string;
+      lastName?: string;
+      email?: string;
+      role: Role;
+    }[] = [
+      {
+        username: "admin1",
+        firstName: "John",
+        lastName: "Admin",
+        email: "john.admin@example.com",
+        role: Role.ADMIN,
+      },
+      {
+        username: "admin2",
+        firstName: "Jane",
+        lastName: "Admin",
+        email: "jane.admin@example.com",
+        role: Role.ADMIN,
+      },
+      {
+        username: "manager1",
+        firstName: "Alice",
+        lastName: "Manager",
+        email: "alice.manager@example.com",
+        role: Role.MANAGER,
+      },
+      {
+        username: "manager2",
+        firstName: "Bob",
+        lastName: "Manager",
+        email: "bob.manager@example.com",
+        role: Role.MANAGER,
+      },
+      {
+        username: "manager3",
+        firstName: "Carol",
+        lastName: "Manager",
+        email: "carol.manager@example.com",
+        role: Role.MANAGER,
+      },
+      {
+        username: "student1",
+        firstName: "David",
+        lastName: "Smith",
+        email: "david.smith@example.com",
+        role: Role.USER,
+      },
+      {
+        username: "student2",
+        firstName: "Emily",
+        lastName: "Johnson",
+        email: "emily.johnson@example.com",
+        role: Role.USER,
+      },
+      {
+        username: "student3",
+        firstName: "Michael",
+        lastName: "Brown",
+        email: "michael.brown@example.com",
+        role: Role.USER,
+      },
+      {
+        username: "student4",
+        firstName: "Sarah",
+        lastName: "Davis",
+        email: "sarah.davis@example.com",
+        role: Role.USER,
+      },
+      {
+        username: "student5",
+        firstName: "James",
+        lastName: "Wilson",
+        role: Role.USER,
+      },
+      {
+        username: "student6",
+        firstName: "Lisa",
+        lastName: "Moore",
+        email: "lisa.moore@example.com",
+        role: Role.USER,
+      },
+      {
+        username: "student7",
+        firstName: "Robert",
+        email: "robert.taylor@example.com",
+        role: Role.USER,
+      },
+      {
+        username: "student8",
+        firstName: "Jessica",
+        lastName: "Anderson",
+        email: "jessica.anderson@example.com",
+        role: Role.USER,
+      },
+      {
+        username: "student9",
+        lastName: "Thomas",
+        email: "christopher.thomas@example.com",
+        role: Role.USER,
+      },
+      {
+        username: "student10",
+        role: Role.USER,
+      },
+    ];
 
-  const admin1 = await prisma.user.create({
-    data: {
-      username: 'admin1',
-      firstName: 'John',
-      lastName: 'Admin',
-      email: 'john.admin@example.com',
-      role: 'ADMIN',
-    },
-  });
+    const users = await Promise.all(
+      userData.map((user) =>
+        tx.user.upsert({
+          where: { username: user.username },
+          update: {
+            ...user,
+          },
+          create: {
+            ...user,
+          },
+        })
+      )
+    );
 
-  const admin2 = await prisma.user.create({
-    data: {
-      username: 'admin2',
-      firstName: 'Jane',
-      lastName: 'Admin',
-      email: 'jane.admin@example.com',
-      role: 'ADMIN',
-    },
-  });
+    // Get users by username for easier relationship setup.
+    const getUser = (username: string) => {
+      const user = users.find((u) => u.username === username);
 
-  
+      if (!user) {
+        throw new Error(`Could not find user: ${username}`);
+      }
 
-  const manager1 = await prisma.user.create({
-    data: {
-      username: 'manager1',
-      firstName: 'Alice',
-      lastName: 'Manager',
-      email: 'alice.manager@example.com',
-      role: 'MANAGER',
-    },
-  });
+      return user;
+    };
 
-  const manager2 = await prisma.user.create({
-    data: {
-      username: 'manager2',
-      firstName: 'Bob',
-      lastName: 'Manager',
-      email: 'bob.manager@example.com',
-      role: 'MANAGER',
-    },
-  });
+    const manager1 = getUser("manager1");
+    const manager2 = getUser("manager2");
 
-  const manager3 = await prisma.user.create({
-    data: {
-      username: 'manager3',
-      firstName: 'Carol',
-      lastName: 'Manager',
-      email: 'carol.manager@example.com',
-      role: 'MANAGER',
-    },
-  });
+    // Find or create communities.
+    // Community.name is not unique, so upsert() cannot be used here.
+    const existingCommunity1 = await tx.community.findFirst({
+      where: { name: "Software Engineering Course" },
+    });
 
-  console.log('✅ Created 3 managers');
+    const community1 = existingCommunity1
+      ? await tx.community.update({
+          where: { id: existingCommunity1.id },
+          data: { managerId: manager1.id },
+        })
+      : await tx.community.create({
+          data: {
+            name: "Software Engineering Course",
+            managerId: manager1.id,
+          },
+        });
 
-  const users = [];
-  const userNames = [
-    { username: 'student1', firstName: 'David', lastName: 'Smith', email: 'david.smith@example.com' },
-    { username: 'student2', firstName: 'Emily', lastName: 'Johnson', email: 'emily.johnson@example.com' },
-    { username: 'student3', firstName: 'Michael', lastName: 'Brown', email: 'michael.brown@example.com' },
-    { username: 'student4', firstName: 'Sarah', lastName: 'Davis', email: 'sarah.davis@example.com' },
-    { username: 'student5', firstName: 'James', lastName: 'Wilson'  },
-    { username: 'student6', firstName: 'Lisa', lastName: 'Moore', email: 'lisa.moore@example.com' },
-    { username: 'student7', firstName: 'Robert',  email: 'robert.taylor@example.com' },
-    { username: 'student8', firstName: 'Jessica', lastName: 'Anderson', email: 'jessica.anderson@example.com' },
-    { username: 'student9',  lastName: 'Thomas', email: 'christopher.thomas@example.com' },
-    { username: 'student10'},
-  ];
+    const existingCommunity2 = await tx.community.findFirst({
+      where: { name: "Data Science Course" },
+    });
 
-  for (const userData of userNames) {
-    const user = await prisma.user.create({
+    const community2 = existingCommunity2
+      ? await tx.community.update({
+          where: { id: existingCommunity2.id },
+          data: { managerId: manager2.id },
+        })
+      : await tx.community.create({
+          data: {
+            name: "Data Science Course",
+            managerId: manager2.id,
+          },
+        });
+
+    // Add students to their respective communities.
+    await tx.community.update({
+      where: { id: community1.id },
       data: {
-        ...userData,
-        role: 'USER',
+        users: {
+          set: [
+            "student1",
+            "student2",
+            "student3",
+            "student4",
+            "student5",
+            "student6",
+          ].map((username) => ({ id: getUser(username).id })),
+        },
       },
     });
-    users.push(user);
-  }
 
-  console.log('✅ Created 10 users');
-
-  // Create a sample community managed by manager1
-  const community1 = await prisma.community.create({
-    data: {
-      name: 'Software Engineering Course',
-      managerId: manager1.id,
-    },
-  });
-
-  // Add some users to the community
-  await prisma.community.update({
-    where: { id: community1.id },
-    data: {
-      users: {
-        connect: [
-          { id: users[0].id },
-          { id: users[1].id },
-          { id: users[2].id },
-          { id: users[3].id },
-          { id: users[4].id },
-          { id: users[5].id },
-        ],
+    await tx.community.update({
+      where: { id: community2.id },
+      data: {
+        users: {
+          set: [
+            "student7",
+            "student8",
+            "student9",
+            "student10",
+          ].map((username) => ({ id: getUser(username).id })),
+        },
       },
-    },
-  });
+    });
 
-  // Create sample teams
-  const team1 = await prisma.team.create({
-    data: {
-      name: 'Team Alpha',
-      maxSize: 3,
-      communityId: community1.id,
-    },
-  });
-
-  const team2 = await prisma.team.create({
-    data: {
-      name: 'Team Beta',
-      maxSize: 3,
-      communityId: community1.id,
-    },
-  });
-
-  // Add users to teams
-  await prisma.team.update({
-    where: { id: team1.id },
-    data: {
-      users: {
-        connect: [
-          { id: users[0].id },
-          { id: users[1].id },
-          { id: users[2].id },
-        ],
+    // Find or create teams within the Software Engineering community.
+    const existingTeamAlpha = await tx.team.findFirst({
+      where: {
+        name: "Team Alpha",
+        communityId: community1.id,
       },
-    },
-  });
+    });
 
-  await prisma.team.update({
-    where: { id: team2.id },
-    data: {
-      users: {
-        connect: [
-          { id: users[3].id },
-          { id: users[4].id },
-          { id: users[5].id },
-        ],
+    const teamAlpha = existingTeamAlpha
+      ? await tx.team.update({
+          where: { id: existingTeamAlpha.id },
+          data: { maxSize: 3 },
+        })
+      : await tx.team.create({
+          data: {
+            name: "Team Alpha",
+            maxSize: 3,
+            communityId: community1.id,
+          },
+        });
+
+    const existingTeamBeta = await tx.team.findFirst({
+      where: {
+        name: "Team Beta",
+        communityId: community1.id,
       },
-    },
-  });
+    });
 
+    const teamBeta = existingTeamBeta
+      ? await tx.team.update({
+          where: { id: existingTeamBeta.id },
+          data: { maxSize: 3 },
+        })
+      : await tx.team.create({
+          data: {
+            name: "Team Beta",
+            maxSize: 3,
+            communityId: community1.id,
+          },
+        });
 
-  // Create another community managed by manager2
-  const community2 = await prisma.community.create({
-    data: {
-      name: 'Data Science Course',
-      managerId: manager2.id,
-    },
-  });
-
-  // Add remaining users to the second community
-  await prisma.community.update({
-    where: { id: community2.id },
-    data: {
-      users: {
-        connect: [
-          { id: users[6].id },
-          { id: users[7].id },
-          { id: users[8].id },
-          { id: users[9].id },
-        ],
+    // Assign students to teams.
+    await tx.team.update({
+      where: { id: teamAlpha.id },
+      data: {
+        users: {
+          set: ["student1", "student2", "student3"].map(
+            (username) => ({ id: getUser(username).id })
+          ),
+        },
       },
-    },
+    });
+
+    await tx.team.update({
+      where: { id: teamBeta.id },
+      data: {
+        users: {
+          set: ["student4", "student5", "student6"].map(
+            (username) => ({ id: getUser(username).id })
+          ),
+        },
+      },
+    });
   });
 
-
+  console.log("Database seeded successfully!");
 }
 
 main()
-  .catch((e) => {
-    console.error('❌ Error during seeding:', e);
+  .catch((error) => {
+    console.error("Error seeding database:", error);
     process.exit(1);
   })
   .finally(async () => {
