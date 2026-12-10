@@ -84,7 +84,7 @@ export default function ExternalResources (){
                 <>
                     <a href="https://joev.org/2020-08-01-a-brief-and-incomplete-history.html" target="_blank" rel="noreferrer" onClick={() => setQuickLinksOpen(false)}
                         className="block bg-main-secondary py-3 px-2 border-b-2 border-border-primary rounded shadow-lg z-10 w-56 text-center text-text-muted hover:bg-main-primary">
-                        Brief History of the PDP-11
+                        A Brief History of the PDP-11
                     </a>
                     <a href="https://joev.org/2020-08-10-instructions.html" target="_blank" rel="noreferrer" onClick={() => setQuickLinksOpen(false)}
                         className="block bg-main-secondary py-3 px-2 border-b-2 border-border-primary rounded shadow-lg z-10 w-56 text-center text-text-muted hover:bg-main-primary">
@@ -159,5 +159,4 @@ export default function ExternalResources (){
             )}
         </div>
     )
-
 }
