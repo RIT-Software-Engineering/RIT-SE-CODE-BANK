@@ -13,6 +13,7 @@ import { accessError, authorizeActionState, authorizeSection, instructorSectionF
 import { notifyOfCourseStart, scheduleHolidayReminders } from '../utils/notifier.js'
 import { findChildByCode, isStarted } from '../utils/courseExecution.js'
 import { isNoteAction } from '../utils/notes.js'
+import { syncTeamActions } from '../utils/teamBuilding.js'
 
 /**
  * @import { WorkflowsAction } from '@se-code-bank/workflows-ecosystem'
@@ -96,6 +97,12 @@ router.get('/:id', authorizeSection(prisma, "editMaterials", "id"), async (req, 
     const actions = await workflowsFetch('GET', `actions?workflowId=${course.workflowId}`)
     const workflowState = await workflowsFetch('GET', `states/workflow/${course.workflowStateId}`)
    
+    try{
+        await syncTeamActions(prisma, course);
+    } catch(error){
+        console.error("The team status check failed:", error.message);
+    }
+
     // get execution state and return it along with everything else
     let execWorkflow = null, execActionsWithContexts = [], execState = null, started=false, execWorkflowState;
     if (course.execWorkflowStateId){

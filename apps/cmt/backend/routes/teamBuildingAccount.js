@@ -4,7 +4,7 @@ import { toTeamBuildingUser, findByUsername, teamBuildingFetch } from '../utils/
 
 const router = express.Router();
 
-// Instructors need to be a MANAGER (or ADMIN) to proceed
+// Users need to be a MANAGER (or maybe ADMIN) to proceed
 function assertRoleFits(existing, wanted) {
     if (wanted.role === "MANAGER" && existing.role === "USER")
         throw accessError(

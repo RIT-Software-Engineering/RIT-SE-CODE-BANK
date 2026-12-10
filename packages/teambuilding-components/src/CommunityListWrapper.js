@@ -8,7 +8,7 @@ import useTeamDragAndDrop from "./hooks/useTeamDragAndDrop";
 import DisplayFormatSelect from './DisplayFormatSelect';
 import { formatUser } from "./utils/formatUser";
 
-export default function CommunityListWrapper(){
+export default function CommunityListWrapper({onCommunityCreated = () => {}}){
   const [userDisplayFormat, setUserDisplayFormat] = useState("username");
 
   const {
@@ -31,7 +31,10 @@ export default function CommunityListWrapper(){
   return <div>
         <CreateCommunityForm
         managerId={managerId}
-        onCommunityCreated={(community) => setCommunities((prev) => [...prev, community])}
+        onCommunityCreated={(community) => {
+          setCommunities((prev) => [...prev, community]);
+          onCommunityCreated(community);
+        }}
         reloadCommunities={reloadCommunities}
       />
       <DisplayFormatSelect value={userDisplayFormat} onChange={setUserDisplayFormat} />

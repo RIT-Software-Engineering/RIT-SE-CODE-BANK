@@ -1,4 +1,6 @@
+import { workflowsFetch } from "@se-code-bank/cmt-shared-utilities";
 import { accessError } from "./sectionPermissions.js";
+import { findChildByCode } from "./courseExecution.js";
 
 // Wrapper function to call the team builder's server
 export async function teamBuildingFetch(method, path, body) {
@@ -30,7 +32,7 @@ export function toTeamBuildingUser(user) {
     // TODO: consider who to assign admin roles to
     return {
         username,
-        role: user.hasInstructor ? "MANAGER" : "USER",
+        role: user.hasInstructorAccess ? "MANAGER" : "USER",
         email,
         firstName: firstName || username,
         lastName: rest.join(" ") || "-",
@@ -43,4 +45,41 @@ export async function findByUsername(wanted) {
     if (result.ok) return result.data;
     if (result.status === 404) return null;
     throw accessError("Team Builder lookup failed", 502);
+}
+
+function getTeamActionStates(community){
+    const members = community?.users ?? [];
+    const teams = community?.teams ?? [];
+    const placements = new Set(teams.flatMap(team => team.users.map(user => user.id)));
+    const isEveryonePlaced = members.length > 0 && members.every(member => placements.has(member.id));
+
+    return {
+        TEAM_CREATE_COMMUNITY: community ? "completed" : "notStarted",
+        TEAM_ADD_STUDENTS: members.length ? "completed" : "notStarted",
+        TEAM_FORMATION: !teams.length ? "notStarted" : isEveryonePlaced ? "completed" : "inProgress"
+    };
+}
+
+export async function syncTeamActions(prisma, course){
+    if (!course.communityId || !course.execWorkflowStateId) return;
+
+    const result = await teamBuildingFetch("GET", `/communities?managerId=${course.communityManagerId}`);
+    if (!result.ok){
+        throw accessError("Team builder lookup failed", 502);
+    }
+
+    const community = result.data.communities.find(item => item.id === course.communityId) ?? null;
+    const state = await workflowsFetch("GET", `states/workflow/${course.execWorkflowStateId}`);
+    
+    for (const [code, stateType] of Object.entries(getTeamActionStates(community))){
+        const child = findChildByCode(state, code);
+        
+        if (child && child.stateType !== stateType){
+            await workflowsFetch("POST", "states/handleSubmit", {actionStateId: child.id, stateType});
+        }
+    }
+
+    if (!community){ // community was deleted
+        await prisma.course.update({where: {id: course.id}, data: {communityId: null, communityManagerId: null}});
+    }
 }
