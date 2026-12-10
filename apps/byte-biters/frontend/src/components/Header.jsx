@@ -1,11 +1,14 @@
 import Button from "./Button";
 import FileExporter from "./FileExporter";
 import FileUploader from "./FileUploader";
+import ExternalResources from "./ExternalResources";
 import { useState } from "react"
 
 //header, includes the file and external resources buttons/links
 export default function Header({code, setCode, onStartTutorial}) {
+    // react states for the file button and external resources button, when clicked will open a dropdown menu
     const [isOpen, setIsOpen] = useState(false)
+    const [resourcesOpen, setResourcesOpen] = useState(false)
 
     return (
         <div>
@@ -24,8 +27,12 @@ export default function Header({code, setCode, onStartTutorial}) {
             <div className="flex items-center gap-4">
                 {/* tutorial button on the top left of the external resources button*/}
                 <Button className="font-mono text-text-muted text-lg" onClick={onStartTutorial}> Tour </Button>
-                {/* external resources button on the top right of the page, has no current functionality */}
-                <Button data-tour="external-resources" className="font-mono text-text-muted text-lg"> External Resources </Button>
+                <div className="relative">
+                    <Button data-tour="external-resources" className="font-mono text-text-muted text-lg" onClick={() => setResourcesOpen(!resourcesOpen)} aria-expanded={resourcesOpen}>
+                        External Resources
+                    </Button>
+                    {resourcesOpen && <ExternalResources />}
+                </div>
             </div>
         </div>
         
