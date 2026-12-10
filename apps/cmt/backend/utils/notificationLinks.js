@@ -25,17 +25,20 @@ const CTA_DESTINATIONS = {
     }
 };
 
+// Constructs the full URL for a given path on the CMT site.
 function cmtSiteUrl(path){
     const frontendPort = Number(process.env.PORT) || 3010;
     const baseUrl = (process.env.FRONTEND_URL || process.env.BASE_URL || `http://localhost:${frontendPort}`).replace(/\/+$/, '');
     return `${baseUrl}/cmt/${path.replace(/^\/+/, '')}`;
 }
 
+// Adds a CTA link to the base context for a notification.
 export function withCta(baseContext, notif){
     const cta = getCtaFor(notif);
     return cta ? {...baseContext, cta} : baseContext;
 }
 
+// Returns the CTA link (url and label) for a notification.
 export function getCtaFor(notif){
     const destination = CTA_DESTINATIONS[notif?.event];
 
@@ -51,4 +54,14 @@ export function getCtaFor(notif){
     }
 
     return {url: url, label: destination.label}
+}
+
+// Returns the path for the CTA link associated with a notification instead of the full URL.
+export function getCtaPath(notif){
+    const destination = CTA_DESTINATIONS[notif?.event];
+
+    if (!destination || !notif.courseId){
+        return undefined;
+    }
+    return destination.page(notif.courseId);
 }

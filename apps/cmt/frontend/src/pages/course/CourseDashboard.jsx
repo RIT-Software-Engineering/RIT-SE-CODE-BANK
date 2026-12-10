@@ -20,7 +20,7 @@ import TeachingStaff from './TeachingStaff.jsx'
 
 export function CourseDashboard() {
     const { id } = useParams()
-    const {hash} = useLocation()
+    const {hash, key} = useLocation()
     const navigate = useNavigate();
 
     const [course, setCourse] = useState(null)
@@ -56,7 +56,7 @@ export function CourseDashboard() {
     useEffect(() => {
         if (!hash || !loaded) return;
         document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
-    }, [hash, loaded])
+    }, [hash, key, loaded])
 
     async function startCourse(){
         CMTJsonFetch('PUT', `course/${id}/start`)
@@ -157,7 +157,7 @@ export function CourseDashboard() {
                         </CourseSections>
                     </div>
                     {!course?.isTemplate && execState != null && (
-                        <div id="notes">
+                        <div id="notes" className="self-stretch">
                             <NotesPanel courseId={course.id} />
                         </div>
                     )}

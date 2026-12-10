@@ -4,6 +4,8 @@ import {workflowsFetch} from '../../shared-utilities/cmtFetch.js';
 import courseNow from './courseClock.js';
 import { actionCodeForEvent, eventsForCode, getActionState, isStarted } from './courseExecution.js';
 import { withCta } from './notificationLinks.js';
+import { toPlainText } from './plainText.js';
+import { noticeFor } from './inAppNotices.js';
 
 const prisma = new PrismaClient();
 const DEFAULT_RECIPIENTS = ['student1@rit.edu', 'student2@rit.edu'];
@@ -81,6 +83,7 @@ export async function deleteNotification(id){
     return result.count === 1;
 }
 
+// Returns the reminder date for a given holiday. Currently hardcoded to be 7 days before the holiday.
 export function getReminderDate(holiday){
     const reminder_date = new Date(holiday.date.getTime());
     // TODO: update this to a more acceptable reminder date or accommodate professor preference
@@ -88,6 +91,7 @@ export function getReminderDate(holiday){
     return reminder_date;
 }
 
+// Schedules holiday reminders for a given course.
 export async function scheduleHolidayReminders(course){
     const courseName = courseLabel(course);
     for (const holiday of course.holidays){
@@ -117,6 +121,7 @@ export async function scheduleHolidayReminders(course){
     }
 }
 
+// Send notifications now if the course has started
 export async function sendNow(user, course, details){
     const started = await hasStarted(course);
     const isSendable = sendIf(started, details.event);
@@ -132,6 +137,7 @@ export async function sendNow(user, course, details){
     return result.status === 'SENT';
 }
 
+// Send or schedule a notification based on the specified time
 export async function sendOrSchedule(user, course, details, when){
     if (!when) return await sendNow(user, course, details);
 
@@ -145,6 +151,7 @@ export async function sendOrSchedule(user, course, details, when){
     return 'scheduled';
 }
 
+// Notify users about a holiday event (either upcoming or updated)
 export async function notifyOfHoliday(user, holiday, event, course, when=null){
     const courseName = courseLabel(course);
     const context = {
@@ -154,13 +161,14 @@ export async function notifyOfHoliday(user, holiday, event, course, when=null){
         date: holiday.date.toISOString().split('T')[0],
         endDate: holiday.endDate ? holiday.endDate.toISOString().split('T')[0] : null  
     }
-    const recipients = DEFAULT_RECIPIENTS; // TODO: replace this with a class list when we have students in the db
+    const recipients = DEFAULT_RECIPIENTS; // TODO: replace this with the professor's class list when we have that in place
 
     return await sendOrSchedule(user, course, {
         event, triggerId: holiday.id, context, recipients
     }, when);
 }
 
+// Notify users about a class cancellation
 export async function notifyOfCancellation(user, session, when=null){
     const onCancelledDate = session.date ? `on ${session.date}` : '';
     const courseName = courseLabel(session.course);
@@ -176,6 +184,7 @@ export async function notifyOfCancellation(user, session, when=null){
     }, when);
 }
 
+// Notify users about a content block being moved in the schedule
 export async function notifyOfMovedBlock(user, block, from, to, course, when=null){
     const courseName = courseLabel(course);
     const context = {
@@ -194,6 +203,7 @@ export async function notifyOfMovedBlock(user, block, from, to, course, when=nul
     }, when);
 }
 
+// Notify users about the start of a course
 export async function notifyOfCourseStart(user, course){
     const courseName = courseLabel(course);
     const context = {
@@ -207,12 +217,7 @@ export async function notifyOfCourseStart(user, course){
     });
 }
 
-function toPlainText(html){
-    return String(html ?? '')
-        .replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
-}
-
+// Notify users about a change in course material
 export async function notifyOfMaterialChange(user, course, change, item){
     const courseName = courseLabel(course);
     const itemType = item.isSyllabus ? 'Syllabus' : 'Course Material';
@@ -232,17 +237,34 @@ export async function notifyOfMaterialChange(user, course, change, item){
     });
 }
 
-// returns whether the course has started
+// Writes an in-app notice for a given notification, user, and type
+async function writeNotice(notif, userId, type){
+    try{
+        const notice = noticeFor(notif, type);
+        if (!notice) return;
+
+        await prisma.inAppNotice.create({
+            data: {userId, courseId: notif.courseId, type, notificationId: notif.id, ...notice}
+        });
+    } catch(error){
+        if (error.code === 'P2002') return; // Prisma's code for "unique rule violated". it means the notice already exists
+        console.error('Failed to write in-app notice:', error.message);
+    }
+}
+
+// Returns whether the course has started
 export async function hasStarted(course){
     if (!course?.execWorkflowStateId) return false;
     const state = await workflowsFetch('GET', `states/workflow/${course?.execWorkflowStateId}`);
     return isStarted(state);
 }
 
+// Returns a human-readable label for the course
 export function courseLabel(course){
     return course.section ? `${course.classId}-${course.section}` : course.classId;
 }
 
+// Synchronizes the action state for a given course and code
 export async function syncActionState(course, code){
     if (!code) return;
     const actionState = await getActionState(course, code);
@@ -264,6 +286,7 @@ export async function syncActionState(course, code){
     }
 }
 
+// Claims a notification for processing, ensuring it is only claimed once
 export async function claimNotification(notifId, from='SCHEDULED'){
     const result = await prisma.notification.updateMany({
         where: {id: notifId, status: from},
@@ -272,10 +295,13 @@ export async function claimNotification(notifId, from='SCHEDULED'){
     return result.count === 1;
 }
 
+// Delivers a notification to a specific user for a given course
 export async function deliverNotification(notif, userId, course){
     if (!Array.isArray(notif.recipients)){
         notif.recipients = [notif.recipients];
     }
+
+    await writeNotice(notif, userId, 'reminder');
     
     const baseContext = (notif.context && typeof notif.context === 'object') 
         ? {...notif.context, note: notif.note} : notif.note 
@@ -340,6 +366,9 @@ export async function deliverNotification(notif, userId, course){
         where: {id: notif.id}, data: {status: status}
     });
 
+    const type = status === 'SENT' ? 'confirmation' : 'failure';
+    await writeNotice(notif, userId, type);
+
     try{
         await syncActionState(course, actionCodeForEvent[notif.event]);
     } catch(error){
@@ -349,6 +378,8 @@ export async function deliverNotification(notif, userId, course){
     return {id: notif.id, status, sent, skipped, failed};
 }
 
+// Validates the send date for a notification
+// dates shouldn't be too late and must be in the future
 export function validateSendDate(sendAt, latest){
     const whenToSend = new Date(sendAt);
     const latestDate = latest ? new Date(latest) : null;
@@ -370,6 +401,7 @@ export function validateSendDate(sendAt, latest){
     return {whenToSend};
 }
 
+// Finds notifications that are due for sending based on the current time
 export async function findDueNotifications(courseId, now=courseNow()){
     return await prisma.notification.findMany({
         where: {courseId, status: 'SCHEDULED', sendAt: {lte: now}},
@@ -377,6 +409,7 @@ export async function findDueNotifications(courseId, now=courseNow()){
     });
 }
 
+// Sends all notifications that are due for a specific course at the current time
 export async function sendDueNotifications(userId, courseId, now=courseNow()){
     courseId = parseInt(courseId);
     const course = await prisma.course.findUnique({where: {id: courseId}})
@@ -392,6 +425,7 @@ export async function sendDueNotifications(userId, courseId, now=courseNow()){
     return notifStatuses;
 }
 
+// Sends all due notifications for all courses at the current time
 export async function runDueNotifications(){
     const now = courseNow()
     const rows = await prisma.notification.findMany({
@@ -413,6 +447,7 @@ export async function runDueNotifications(){
     }
 }
 
+// Sets a notification back to 'SCHEDULED' if it is stuck in 'PROCESSING'
 export async function resetStuckNotifications(){
     const result = await prisma.notification.updateMany({
         where: {status: 'PROCESSING'}, data: {status: 'SCHEDULED'}
@@ -423,6 +458,7 @@ export async function resetStuckNotifications(){
     }
 }
 
+// Retries sending a notification that previously failed    
 export async function retryNotification(user, course, notifId){
     if (!await claimNotification(notifId, 'FAILED')) return null;
 
