@@ -1,5 +1,5 @@
 import express from 'express'
-import { cloneWorkflowState, objectToNewWorkflow } from '../utils/workflows/api.js'
+import { cloneWorkflowState, objectToNewWorkflow, loadMetaWorkflow } from '../utils/workflows/api.js'
 import { CMTActionToActionWithContexts } from '../utils/workflows/context.js'
 import { compressedMetadataToObject } from '@se-code-bank/workflows-ecosystem'
 import { PrismaClient } from '../prisma/generated/client/index.js'
@@ -113,41 +113,6 @@ router.get('/:id', authorizeSection(prisma, "editMaterials", "id"), async (req, 
 
     res.json({ course: {...course, capabilities: req.sectionAccess.capabilities, sectionRole: req.sectionAccess.role}, workflow, actionsWithContexts, actionStates: workflowState, execState, started, execWorkflow, execActionsWithContexts})
 })
-
-// helper function to load the metaworkflow based on the workflow string (either course creation or course execution workflow)
-async function loadMetaWorkflow(workflowValue){
-    let metaWorkflow;
-    const response = await workflowsFetch('GET', `workflows/metadata?key=code&value=${JSON.stringify(workflowValue)}`);
-    const workflowBase = response.length > 0 ? response[0] : null;
-    const workflowType = workflowValue.replace("Workflow", "").trim().toLowerCase();
-    
-    if (!workflowBase)
-        throw new CMTError({ userFacingMessage: `Unable to find the standard ${workflowType} template. Please contact Kenn Martinez so that it can be set.` });
-
-    let actions;
-    if(workflowBase.rootActionId){
-        const actionResponse = await workflowsFetch('GET', `actions?workflowId=${workflowBase.id}`);
-        function parseMetadata(action){
-            action.metadata = compressedMetadataToObject(action.metadata);
-            if (action.childActions) for (action of action.childActions) parseMetadata(action);
-        }
-
-        actionResponse.forEach(action => parseMetadata(action));
-        actions = actionResponse;
-    } else{
-        throw new CMTError({ userFacingMessage: `${workflowValue} must have at least one simple action. Please contact Kenn Martinez so that one can be added.` });
-    }
-
-    const baseAction = workflowBase.baseAction;
-    metaWorkflow = {
-        name: baseAction.name,
-        description: baseAction.description,
-        tags: workflowBase.tags?.filter(tag => tag !== "WorkflonyFirstTheRestNowhere_CMT_Template"),
-        childActions: actions
-    };
-
-    return metaWorkflow;
-}
 
 /**
  * POST /api/cmt/course
