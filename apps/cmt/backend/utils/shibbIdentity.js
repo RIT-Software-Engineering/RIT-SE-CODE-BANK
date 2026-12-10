@@ -12,7 +12,7 @@ export async function verifiedShibbIdentity(req, {
     try { url = new URL(endpoint); } catch { throw identityError("Shibboleth verification is not configured", 503); }
     if ((url.protocol !== "https:" && !(allowHttpLoopback && url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname))) ||
         url.username || url.password || url.hash || !cookieNames.length || cookieNames.includes("cmt_id") ||
-        cookieNames.some(name => !/^[A-Za-z0-9_-]+$/.test(name)))
+        cookieNames.some(name => !/^[A-Za-z0-9._-]+$/.test(name)))
         throw identityError("Shibboleth verification is not configured", 503);
     const allowed = new Set(cookieNames);
     const cookies = (req.headers.cookie || "").split(";").map(value => value.trim())
