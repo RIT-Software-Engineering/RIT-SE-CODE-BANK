@@ -118,22 +118,22 @@ export default function LandingHeader() {
           </Box>
 
           <Box display="flex" alignItems="center" gap={2}>
-            <Link href="/application" passHref>
+            <Link href="/interest-form" passHref>
               <Button
                 variant="solid-orange"
                 sx={{
                   m: 1,
                 }}
               >
-                Apply
+                Interest Form
               </Button>
             </Link>
 
             <Button variant="outline-orange">About</Button>
             <Button variant="outline-orange">Contact</Button>
             {/** This is where the home dashboard login takes us to */}
-            {/* <Link href="/user-login" passHref> */}
-            <Link href="/user-roles" passHref>
+            <Link href="/user-login" passHref>
+            {/* <Link href="/user-roles" passHref> */}
               <Button variant="outline-orange">Log In</Button>
             </Link>
           </Box>
