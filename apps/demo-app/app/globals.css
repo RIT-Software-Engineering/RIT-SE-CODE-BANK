@@ -12,12 +12,14 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/* FIX: Dark mode makes some text illegible (check teambuilder) */
+/* 
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
   }
-}
+} */
 
 body {
   background: var(--background);
