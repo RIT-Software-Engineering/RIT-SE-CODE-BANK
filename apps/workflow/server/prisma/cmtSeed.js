@@ -234,6 +234,39 @@ async function main() {
             },
         },
         {
+            name: 'Teams',
+            seedKey: 'course-teams',
+            description: 'Set up and manage course teams',
+            actionType: 'workflow',
+            userId: users[0].id,
+            actions: [
+                {
+                    name: 'Create a Community',
+                    description: 'Create a new community for the course',
+                    actionType: 'simple',
+                    metadata: {
+                        code: 'TEAM_CREATE_COMMUNITY'
+                    }
+                },
+                {
+                    name: 'Add Students',
+                    description: 'Add students to a community',
+                    actionType: 'simple',
+                    metadata: {
+                        code: 'TEAM_ADD_STUDENTS'
+                    }
+                },
+                {
+                    name: 'Form Teams',
+                    description: 'Assign every student to a team',
+                    actionType: 'simple',
+                    metadata: {
+                        code: 'TEAM_FORMATION'
+                    }
+                }
+            ]
+        },
+        {
             name: 'Notifications',
             seedKey: 'course-notifications',
             description: 'Send notifications to students',

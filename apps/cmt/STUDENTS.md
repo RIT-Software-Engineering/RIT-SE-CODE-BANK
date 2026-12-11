@@ -18,6 +18,8 @@ email,firstName,lastName
 example@rit.edu,Example,Student
 ```
 
+The MyCourses classlist export (`Name, Pronouns, UserName, Email, Role, LastAccessed`) is also accepted as-is. Headers are matched case-insensitively. Only rows whose `Role` is `Student` are enrolled; other roles (Instructor, TA, Designer, etc.) are skipped and returned as a `skipped` count. TAs are still assigned through the Teaching staff modal. `Name` is split as `Last, First` when it contains a comma, otherwise the last word is the last name. When `Email` is blank, `UserName@rit.edu` is used. `Pronouns`, `UserName`, and `LastAccessed` are not stored. Parsing lives in `backend/utils/rosterFormats.js`.
+
 Emails are trimmed and lowercased. By default only `rit.edu` is accepted; a deployment can explicitly configure additional institutional domains with `CMT_STUDENT_EMAIL_DOMAINS=rit.edu,another-approved-domain.edu`. A matching domain does not authenticate the student: authentication still requires a verified session.
 
 Imports reuse the same Student across courses and update an existing enrollment by email/profile without replacing its ID or team memberships. Importing does not withdraw students missing from the CSV. Duplicate compatible rows collapse into one entry. Invalid emails and conflicting names reject the entire transaction; errors identify the CSV row/entry without returning personal data.
@@ -32,6 +34,7 @@ All endpoints use the server-verified `cmt_id` identity and an existing canonica
 | --- | --- | --- |
 | GET | `/api/cmt/students/me` | `{student: {id, fname, lname, email}}` for the signed-in identity |
 | GET | `/api/cmt/students/me/courses` | `{enrollments: [...]}` with minimal active, non-template course/section details |
+| GET | `/api/cmt/students/me/courses/:courseId/schedule` | `{course, sessions: [...]}` for one of the student's active enrollments: session number, date, week, canceled flag, block names, and active materials excluding Personal Notes. Block progress status is not returned. Unenrolled, inactive, and template courses return 404 |
 | GET | `/api/cmt/students/me/teams` | `{memberships: [...]}` containing only the student's published team memberships and role |
 
 The student UUID is resolved from the authenticated email, never from a request-body/query email, UID, or supplied profile ID. Login/profile lookup does not automatically enroll anyone. Draft/archived team sets, inactive courses, private workflow data, other students' records, and classmates' identities are not returned. There is no public student-directory endpoint or unauthenticated profile-edit API.
@@ -59,7 +62,7 @@ Instructor APIs resolve the verified email to a canonical Professor profile and 
 - Identities with learner access only enter `/cmt/student/courses`. My Courses shows only their own active section summaries; My Teams shows only their own published team assignments/roles, with a section filter. No classmates' roster, private materials, or instructor edit controls are exposed.
 - Approved course creators retain the instructor home. Other teaching identities enter Teaching Sections. Student profiles retain My Learning alongside their teaching assignments. Assigned instructors receive section capabilities without gaining global authoring access.
 - Loading, empty, retry, session-expiry, unauthorized-role, and logout states are handled explicitly. Session, student, and teaching endpoints send `Cache-Control: private, no-store`; student data is not persisted in browser storage.
-- Course schedules/materials are available through the assigned teaching view. Student publication rules remain a separate feature concern. Institutional SSO configuration and the additive access migration are documented in [SHIBBOLETH.md](SHIBBOLETH.md).
+- My Courses links each enrollment to `/cmt/student/courses/:id`, a read-only schedule showing sessions, dates, canceled sessions, topics (blocks), and materials. Personal Notes are never shown to students. Staff still use the assigned teaching view for progress tracking. Institutional SSO configuration and the additive access migration are documented in [SHIBBOLETH.md](SHIBBOLETH.md).
 
 Email is the current matching key. Email changes/reassignments and conflicting legacy identities require administrative review; do not merge profiles by name. SSO uses the new configured institutional verification adapter and a non-default JWT secret. The obsolete `shibbLogin.js` route remains unmounted.
 
@@ -80,12 +83,13 @@ The project currently uses `prisma db push`. Review its schema warnings before a
 
 Backfill defaults to a read-only preview. `--apply` links only consistent records with approved institutional emails, preserving enrollment/team IDs. Missing emails, conflicting names, duplicate section records, mismatched existing links, and a legacy ID associated with multiple emails are reported for review and skipped. Reports contain enrollment IDs/reasons rather than emails, names, or university IDs. Rerunning the operation does not duplicate profiles or links.
 
-Development seeding is idempotent and role-aware: instructors get Professor records; students/TAs get Student profiles. Existing incorrectly seeded Professor rows are deliberately not deleted, so dependent records remain intact; role checks prevent those rows from granting access.
+Development seeding is idempotent and role-aware: instructors get Professor records; students/TAs get Student profiles. Existing incorrectly seeded Professor rows are deliberately not deleted, so dependent records remain intact; role checks prevent those rows from granting access. Instructor `canCreateCourses` is synced from `dev-users.json` on every seed and developer login (default `true`); see SHIBBOLETH.md.
 
 ## Verification
 
 ```powershell
 node tests/students.test.js
+node --test tests/rosterFormats.test.js
 node tests/auth.test.js
 node --env-file=../.env tests/students.integration.test.js --database
 node --env-file=../.env tests/sections.integration.test.js --database

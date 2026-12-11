@@ -74,6 +74,7 @@
   "sn": "Five",
   "uid": "pao1238",
   "affiliations": ["employee", "faculty"],
-  "roles": ["instructor"]
+  "roles": ["instructor"],
+  "canCreateCourses": false
   }
 ]

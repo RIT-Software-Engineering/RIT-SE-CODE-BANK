@@ -1,5 +1,5 @@
 import express from "express";
-import { studentForUser } from "../utils/students.js";
+import { studentError, studentForUser } from "../utils/students.js";
 
 export default function makeStudentRouter(prisma) {
     const router = express.Router();
@@ -24,6 +24,25 @@ export default function makeStudentRouter(prisma) {
             }}}, orderBy: {id: "asc"}
         });
         res.json({enrollments});
+    });
+
+    // Schedule for one of the student's own active enrollments. Unenrolled, inactive and
+    // template courses all return the same 404 so course existence is not disclosed.
+    router.get("/me/courses/:courseId/schedule", async (req, res) => {
+        const courseId = Number(req.params.courseId);
+        const enrollment = Number.isInteger(courseId) && courseId > 0 && await prisma.tBEnrollment.findFirst({
+            where: {studentProfileId: req.studentProfile.id, courseId, course: {active: true, isTemplate: false}},
+            select: {course: {select: {id: true, name: true, classId: true, section: true, season: true, year: true, days: true, startDate: true}}}
+        });
+        if (!enrollment) throw studentError("Course not found", 404);
+        const sessions = await prisma.session.findMany({
+            where: {courseId}, orderBy: {sessionNum: "asc"},
+            select: {id: true, sessionNum: true, date: true, teachingWeek: true, canceled: true,
+                blocks: {orderBy: [{position: "asc"}, {id: "asc"}], select: {id: true, name: true}},
+                material: {where: {active: true, type: {not: "Personal Notes"}},
+                    select: {id: true, blockId: true, type: true, label: true, body: true}}}
+        });
+        res.json({course: enrollment.course, sessions});
     });
 
     router.get("/me/teams", async (req, res) => {

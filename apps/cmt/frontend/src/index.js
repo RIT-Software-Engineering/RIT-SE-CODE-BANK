@@ -6,6 +6,7 @@ import RoleHome from "./components/RoleHome.jsx";
 import { AuthProvider } from "./contexts/AuthContext.jsx";
 import StudentCoursesPage from "./pages/student/StudentCoursesPage.jsx";
 import StudentTeamsPage from "./pages/student/StudentTeamsPage.jsx";
+import StudentCourseSchedulePage from "./pages/student/StudentCourseSchedulePage.jsx";
 import TeachingSectionsPage from "./pages/teaching/TeachingSectionsPage.jsx";
 import TeachingSectionPage from "./pages/teaching/TeachingSectionPage.jsx";
 import TeamBuilderPage from "./pages/TeamBuilderPage.jsx";
@@ -23,6 +24,7 @@ import { TemplateDashboard } from "./pages/template/TemplateDashboard.jsx";
 import { serializeError } from "@se-code-bank/cmt-shared-utilities";
 import SettingsPage from "./pages/SettingsPage.jsx";
 import ShibbLoginPage from "./pages/ShibbLoginPage.jsx";
+import CommunityListPage from "./pages/CommunityListPage.jsx";
 
 /* ------------------------------------------------------------------
    Suppress noisy ResizeObserver errors in development
@@ -62,10 +64,11 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           {/* Landing page - shows welcome message */}
           <Route index element={<RoleHome />} />
           <Route path="student/courses" element={<RequireAuth learning><StudentCoursesPage /></RequireAuth>} />
+          <Route path="student/courses/:id" element={<RequireAuth learning><StudentCourseSchedulePage /></RequireAuth>} />
           <Route path="student/teams" element={<RequireAuth learning><StudentTeamsPage /></RequireAuth>} />
           <Route path="teaching" element={<RequireAuth teaching><TeachingSectionsPage /></RequireAuth>} />
           <Route path="teaching/:id" element={<RequireAuth teaching><TeachingSectionPage /></RequireAuth>} />
-
+          <Route path="courses/:id/teams" element={<RequireAuth teachingInstructor><CommunityListPage /></RequireAuth>}/>
           {/* Professor-only routes */}
           <Route 
             path="teambuilder" 

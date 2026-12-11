@@ -72,7 +72,7 @@ export function prepareStudentRoster(rows) {
             if (previous && namesConflict(previous, entry)) throw studentError("Conflicting duplicate email in this CSV", 409);
             students.set(entry.email, previous ? {email: entry.email, fname: previous.fname || entry.fname, lname: previous.lname || entry.lname} : entry);
         } catch (error) {
-            throw studentError(`CSV row ${index + 2}: ${error.userFacingMessage || "Invalid student details"}`, error.status || 400);
+            throw studentError(`CSV row ${row.rowNumber ?? index + 2}: ${error.userFacingMessage || "Invalid student details"}`, error.status || 400);
         }
     }
     return [...students.values()];
@@ -80,6 +80,11 @@ export function prepareStudentRoster(rows) {
 
 export async function importStudentRoster(prisma, courseId, rows) {
     const entries = prepareStudentRoster(rows);
+    const course = await prisma.course.findUnique({
+        where: {id: courseId}, select: {offeringId: true}
+    });
+    const offeringId = course?.offeringId;
+
     await prisma.$transaction(async tx => {
         for (const [index, entry] of entries.entries()) {
             const profile = await ensureStudentProfile(tx, entry);
@@ -88,6 +93,19 @@ export async function importStudentRoster(prisma, courseId, rows) {
             });
             if (matches.length > 1 || matches.some(enrollment => enrollment.studentProfileId && enrollment.studentProfileId !== profile.id))
                 throw studentError(`Roster entry ${index + 1} conflicts with existing enrollments. Review the roster before importing.`, 409);
+            
+            if (offeringId){
+                const isAlreadyEnrolled = await tx.tBEnrollment.findFirst({
+                    where: {courseId: {not: courseId}, course: {offeringId}, OR: [{email: entry.email}, {studentProfileId: profile.id}]},
+                    select: {course: {select: {section: true}}}
+                });
+
+                if (isAlreadyEnrolled){
+                    const section = isAlreadyEnrolled.course?.section ? `Section ${isAlreadyEnrolled.course.section}` : "another section";
+                    throw studentError(`Roster entry ${index + 1} is already enrolled in ${section} of this course.`, 409);
+                }
+            }
+            
             const data = {
                 email: entry.email, studentProfileId: profile.id,
                 ...(entry.fname && {firstName: entry.fname}), ...(entry.lname && {lastName: entry.lname})

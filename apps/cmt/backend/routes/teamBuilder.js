@@ -4,6 +4,7 @@ import { parse } from "csv-parse/sync";
 import { accessError, instructorSectionFilter, resolveSectionIdentity, sectionAccess } from "../utils/sectionPermissions.js";
 import { teachingFilter } from "../utils/sectionContent.js";
 import { importStudentRoster } from "../utils/students.js";
+import { normalizeRosterRows } from "../utils/rosterFormats.js";
 
 // Require that a user is logged in (authMiddleware should set req.user)
 function requireUser(req, res) {
@@ -143,8 +144,9 @@ export default function makeTeamBuilderRouter(prisma) {
           return res.status(400).json({ error: "CSV is empty or invalid" });
         }
 
-        const roster = await importStudentRoster(prisma, courseId, rows);
-        res.json({ count: roster.length, roster });
+        const { rows: studentRows, skipped } = normalizeRosterRows(rows);
+        const roster = await importStudentRoster(prisma, courseId, studentRows);
+        res.json({ count: roster.length, skipped, roster });
       } catch (e) {
         console.error("Roster import failed:", e.code || e.status || "unexpected error");
         res.status(e.status || 500).json({
@@ -153,6 +155,20 @@ export default function makeTeamBuilderRouter(prisma) {
       }
     }
   );
+
+  router.get("/courses/:courseId/students", async (req, res) => {
+    const courseId = parseInt(req.params.courseId);
+
+    if (!courseId || courseId < 1){
+      return res.status(400).json({error: "Missing or invalid course ID"});
+    }
+
+    const students = await prisma.TBEnrollment.findMany({
+      where: {courseId}, select: {id: true, email: true, firstName: true, lastName: true},
+      orderBy: [{lastName: "asc"}, {email:"asc"}]
+    });
+    res.json({students});
+  });
 
   // ---------- GENERATE TEAMSET (for this prof + course) ----------
   // POST /api/team-builder/courses/:courseId/teamsets
