@@ -8,13 +8,15 @@ import RoleHome from "./components/RoleHome.jsx";
 import SiteNav from "./components/SiteNav.jsx";
 import StudentCoursesPage from "./pages/student/StudentCoursesPage.jsx";
 import StudentTeamsPage from "./pages/student/StudentTeamsPage.jsx";
+import StudentCourseSchedulePage from "./pages/student/StudentCourseSchedulePage.jsx";
 import TeachingSectionsPage from "./pages/teaching/TeachingSectionsPage.jsx";
 import TeachingSectionPage from "./pages/teaching/TeachingSectionPage.jsx";
 import TeachingStaff from "./pages/course/TeachingStaff.jsx";
-import { CMTJsonFetch } from "./utils/api.js";
+import CourseStudents from "./pages/course/CourseStudents.jsx";
+import { CMTFormFetch, CMTJsonFetch } from "./utils/api.js";
 import { hasAnyRole, homeForUser, INSTRUCTOR_ROLES } from "./utils/roles.js";
 
-jest.mock("./utils/api.js", () => ({API_BASE: "/api/cmt", CMTJsonFetch: jest.fn()}));
+jest.mock("./utils/api.js", () => ({API_BASE: "/api/cmt", CMTJsonFetch: jest.fn(), CMTFormFetch: jest.fn()}));
 jest.mock("./components/RichTextEditor/RichTextEditor", () => ({ReadOnlyEditor: function MockReadOnly({value}) {return <div>{value}</div>;}}));
 jest.mock("./utils/auth.js", () => ({logout: jest.fn()}));
 jest.mock("./utils/LoginWrapper.js", () => function MockLogin() {return <div>Sign in required</div>;});
@@ -30,7 +32,7 @@ function mount(children, {user = student, path = "/", auth} = {}) {
     </AuthContext.Provider></MemoryRouter>);
 }
 
-beforeEach(() => {global.fetch = jest.fn(); CMTJsonFetch.mockReset();});
+beforeEach(() => {global.fetch = jest.fn(); CMTJsonFetch.mockReset(); CMTFormFetch.mockReset();});
 afterEach(() => {jest.useRealTimers(); jest.restoreAllMocks();});
 
 test("home and role helpers deny missing roles and preserve dual-role instructor home", () => {
@@ -140,7 +142,50 @@ test("course summaries use self-service data and link only to the student's team
     expect(await screen.findByText("Software Engineering")).toBeInTheDocument();
     expect(screen.getByText("Section: 01")).toBeInTheDocument();
     expect(screen.getByRole("link", {name: /View teams/})).toHaveAttribute("href", "/student/teams?courseId=1");
+    expect(screen.getByRole("link", {name: /View schedule/})).toHaveAttribute("href", "/student/courses/1");
     expect(fetch).toHaveBeenCalledWith("/api/cmt/students/me/courses", expect.objectContaining({credentials: "include", cache: "no-store"}));
+});
+
+test("course schedule shows sessions, topics and materials without instructor controls", async () => {
+    fetch.mockResolvedValue(response({course: {...courseA, days: "MWF"}, sessions: [
+        {id: 10, sessionNum: 1, date: "2026-08-24", teachingWeek: 1, canceled: false, blocks: [{id: 100, name: "Intro lecture"}],
+            material: [{id: 1000, blockId: 100, type: "Slides", label: "Week 1 slides"}, {id: 1001, blockId: null, type: "Reading", label: "Chapter 1"}]},
+        {id: 11, sessionNum: 2, date: "2026-08-26", canceled: true, blocks: [], material: []}
+    ]}));
+    mount(<Routes><Route path="/student/courses/:id" element={<StudentCourseSchedulePage />} /></Routes>, {path: "/student/courses/1"});
+    expect(await screen.findByText("SWEN-101 — Schedule")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith("/api/cmt/students/me/courses/1/schedule", expect.objectContaining({credentials: "include", cache: "no-store"}));
+    expect(screen.getByText("Days: MWF")).toBeInTheDocument();
+    expect(screen.getByText("Canceled")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", {name: /Session 1/}));
+    expect(screen.getByText("Intro lecture")).toBeInTheDocument();
+    expect(screen.getByText("Week 1 slides")).toBeInTheDocument();
+    expect(screen.getByText("Chapter 1")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", {name: "Back to My Courses"})).toHaveAttribute("href", "/student/courses");
+});
+
+test("course schedule handles empty and failed loads", async () => {
+    fetch.mockRejectedValueOnce(new Error("private")).mockResolvedValue(response({course: courseA, sessions: []}));
+    mount(<Routes><Route path="/student/courses/:id" element={<StudentCourseSchedulePage />} /></Routes>, {path: "/student/courses/1"});
+    expect(await screen.findByText("Unable to load course schedule.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", {name: "Retry"}));
+    expect(await screen.findByText("No sessions scheduled yet.")).toBeInTheDocument();
+});
+
+test("roster upload shows the backend's row-level reason and the skipped count", async () => {
+    CMTJsonFetch.mockResolvedValue({students: []});
+    CMTFormFetch.mockRejectedValueOnce(Object.assign(new Error("fetch failed"), {cause: "CSV row 2: A valid institutional RIT email is required"}))
+        .mockResolvedValueOnce({count: 1, skipped: 2});
+    const {container} = mount(<CourseStudents course={{id: 1, isTemplate: false, capabilities: {manageTeams: true}}} />);
+    const input = container.querySelector('input[type="file"]');
+    const choose = () => fireEvent.change(input, {target: {files: [new File(["Name,Email,Role"], "roster.csv", {type: "text/csv"})]}});
+    choose();
+    fireEvent.click(screen.getByRole("button", {name: "Upload Roster"}));
+    expect(await screen.findByText("Unable to upload roster. CSV row 2: A valid institutional RIT email is required")).toBeInTheDocument();
+    choose();
+    fireEvent.click(screen.getByRole("button", {name: "Upload Roster"}));
+    expect(await screen.findByText("Roster uploaded successfully. 1 students enrolled. 2 non-student rows skipped.")).toBeInTheDocument();
 });
 
 test("empty enrollment state is explicit", async () => {

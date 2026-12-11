@@ -1,5 +1,5 @@
 import { Badge, ListGroup } from "react-bootstrap";
-import { Users } from "lucide-react";
+import { CalendarDays, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import StudentPageLayout, { semesterLabel } from "../../components/student/StudentPageLayout.jsx";
 import useStudentData from "../../hooks/useStudentData.js";
@@ -21,7 +21,11 @@ export default function StudentCoursesPage() {
                             <span className="text-break">Semester: {semesterLabel(course)}</span>
                         </div>
                     </div>
-                    <div className="flex-shrink-0">
+                    <div className="flex-shrink-0 d-flex gap-2">
+                        <Link to={`/student/courses/${course.id}`} className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-2"
+                            aria-label={`View schedule for ${course.classId}, section ${course.section || "not specified"}`}>
+                            <CalendarDays size={16} aria-hidden="true" />Schedule
+                        </Link>
                         <Link to={`/student/teams?courseId=${course.id}`} className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-2"
                             aria-label={`View teams for ${course.classId}, section ${course.section || "not specified"}`}>
                             <Users size={16} aria-hidden="true" />Teams

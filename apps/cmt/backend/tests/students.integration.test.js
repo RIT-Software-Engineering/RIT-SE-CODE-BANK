@@ -179,6 +179,54 @@ test("minimal student profiles, roster compatibility, authenticated access and b
             assert.deepEqual((await (await request("/students/me/teams", other)).json()).memberships, []);
         });
 
+        await t.test("MyCourses exports enroll students who then see only their course's published schedule", async () => {
+            const courseE = await prisma.course.create({data: {
+                professorId: uid, name: "Schedule fixture", classId: "SWEN-SCHED", color: "#0484c9", section: "9",
+                days: "MWF", startDate: "2026-08-24", workflowId: randomUUID(), workflowStateId: randomUUID()
+            }});
+            const later = await prisma.session.create({data: {courseId: courseE.id, sessionNum: 2, date: "2026-08-26", canceled: true}});
+            const first = await prisma.session.create({data: {courseId: courseE.id, sessionNum: 1, date: "2026-08-24", teachingWeek: 1}});
+            const block = await prisma.sessionBlock.create({data: {sessionId: first.id, name: "Intro lecture", status: "COMPLETED"}});
+            await prisma.sessionMaterial.createMany({data: [
+                {sessionId: first.id, sessionNum: 1, blockId: block.id, type: "Slides", label: "Week 1 slides"},
+                {sessionId: first.id, sessionNum: 1, type: "Personal Notes", label: "PRIVATE instructor note"},
+                {sessionId: first.id, sessionNum: 1, type: "Reading", label: "Retired reading", active: false}
+            ]});
+
+            const csv = "﻿Name,Pronouns,UserName,Email,Role,LastAccessed\n" +
+                `"Fixture, Student",they/them,sf0001,${email.toUpperCase()},Student,2026-12-01\n` +
+                `"Owner, Prof",,po0001,prof-${uid}@rit.edu,Instructor,\n`;
+            const response = await upload(courseE.id, csv);
+            assert.equal(response.status, 200);
+            const result = await response.json();
+            assert.equal(result.count, 1);
+            assert.equal(result.skipped, 1);
+            assert.ok(!JSON.stringify(await prisma.student.findUnique({where: {email}})).includes("they/them"));
+
+            const enrolled = await (await request("/students/me/courses")).json();
+            assert.ok(enrolled.enrollments.some(row => row.course.id === courseE.id));
+            const scheduleResponse = await request(`/students/me/courses/${courseE.id}/schedule`);
+            assert.equal(scheduleResponse.status, 200);
+            assert.equal(scheduleResponse.headers.get("cache-control"), "private, no-store");
+            const schedule = await scheduleResponse.json();
+            assert.equal(schedule.course.classId, "SWEN-SCHED");
+            assert.equal(schedule.course.days, "MWF");
+            assert.deepEqual(schedule.sessions.map(session => session.id), [first.id, later.id]);
+            assert.equal(schedule.sessions[1].canceled, true);
+            assert.deepEqual(schedule.sessions[0].blocks, [{id: block.id, name: "Intro lecture"}]);
+            assert.deepEqual(schedule.sessions[0].material.map(item => item.label), ["Week 1 slides"]);
+            assert.ok(!JSON.stringify(schedule).includes("PRIVATE"));
+
+            for (const url of [`/students/me/courses/${otherCourse.id}/schedule`, "/students/me/courses/not-a-number/schedule"])
+                assert.equal((await request(url)).status, 404);
+            assert.equal((await request(`/students/me/courses/${courseE.id}/schedule`, {...student, uid: otherUid, email: otherEmail})).status, 404);
+            for (const data of [{active: false}, {isTemplate: true}]) {
+                await prisma.course.update({where: {id: courseE.id}, data});
+                assert.equal((await request(`/students/me/courses/${courseE.id}/schedule`)).status, 404);
+                await prisma.course.update({where: {id: courseE.id}, data: {active: true, isTemplate: false}});
+            }
+        });
+
         await t.test("student/TA sessions cannot reach instructor APIs even with a legacy Professor row", async () => {
             await prisma.professor.create({data: {id: student.uid, email, fname: "Old", lname: "Fixture"}});
             for (const url of ["/course", "/session", "/resources", "/workflow", "/team-builder"]) {
@@ -260,6 +308,9 @@ test("minimal student profiles, roster compatibility, authenticated access and b
         await prisma.tBTeam.deleteMany({where: {teamSet: {courseId: {in: ids}}}});
         await prisma.tBTeamSet.deleteMany({where: {courseId: {in: ids}}});
         await prisma.tBEnrollment.deleteMany({where: {courseId: {in: ids}}});
+        await prisma.sessionMaterial.deleteMany({where: {session: {courseId: {in: ids}}}});
+        await prisma.sessionBlock.deleteMany({where: {session: {courseId: {in: ids}}}});
+        await prisma.session.deleteMany({where: {courseId: {in: ids}}});
         await prisma.course.deleteMany({where: {id: {in: ids}}});
         await prisma.courseOffering.deleteMany({where: {professorId: {in: fixtureIds}}});
         await prisma.professor.deleteMany({where: {id: {in: fixtureIds}}});

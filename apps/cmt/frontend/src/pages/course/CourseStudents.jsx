@@ -37,7 +37,8 @@ export default function CourseStudents({course}) {
             body.append("file", file);
 
             const result = await CMTFormFetch("POST", `/team-builder/courses/${course.id}/roster`, body);
-            setMessage(`Roster uploaded successfully. ${result.count} students enrolled.`);
+            setMessage(`Roster uploaded successfully. ${result.count} students enrolled.` +
+                (result.skipped ? ` ${result.skipped} non-student row${result.skipped === 1 ? "" : "s"} skipped.` : ""));
 
             setFile(null);
             if (fileInput.current){
@@ -45,7 +46,13 @@ export default function CourseStudents({course}) {
             }
             await refresh();
         } catch(error){
-            createErrorHandler("Unable to upload roster.", setError)(error);
+            // The roster endpoint returns {error: "<message>"}; CMTFetch keeps that string as the
+            // error's cause, which the generic handler would otherwise replace with a vague message.
+            const detail = typeof error?.cause === "string" ? error.cause.trim() : "";
+            if (detail) {
+                console.error("Roster upload failed:", detail);
+                setError(`Unable to upload roster. ${detail}`);
+            } else createErrorHandler("Unable to upload roster.", setError)(error);
         } finally{
             setBusy(false);
         }
@@ -76,7 +83,7 @@ export default function CourseStudents({course}) {
                         </Form>
 
                         <p className="text-sm text-gray-600 mt-2">
-                            Upload a CSV file with student emails, first names, and last names.
+                            Upload the MyCourses classlist export (CSV), or a CSV with email, firstName, and lastName columns. Only rows with the Student role are enrolled.
                         </p>
 
                         {students.length > 0 ? (

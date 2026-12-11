@@ -72,7 +72,7 @@ export function prepareStudentRoster(rows) {
             if (previous && namesConflict(previous, entry)) throw studentError("Conflicting duplicate email in this CSV", 409);
             students.set(entry.email, previous ? {email: entry.email, fname: previous.fname || entry.fname, lname: previous.lname || entry.lname} : entry);
         } catch (error) {
-            throw studentError(`CSV row ${index + 2}: ${error.userFacingMessage || "Invalid student details"}`, error.status || 400);
+            throw studentError(`CSV row ${row.rowNumber ?? index + 2}: ${error.userFacingMessage || "Invalid student details"}`, error.status || 400);
         }
     }
     return [...students.values()];
