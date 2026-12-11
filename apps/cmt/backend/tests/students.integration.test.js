@@ -115,6 +115,17 @@ test("minimal student profiles, roster compatibility, authenticated access and b
             assert.equal((await prisma.tBMember.findUnique({where: {id: membership.id}})).enrollmentId, legacy.id);
         });
 
+        await t.test("instructors can list a course's enrolled students, and only those fields", async () => {
+            const response = await request(`/team-builder/courses/${courseB.id}/students`, instructor);
+            assert.equal(response.status, 200);
+            const {students} = await response.json();
+            assert.deepEqual(students.map(row => row.email), [email]);
+            assert.deepEqual(Object.keys(students[0]).sort(), ["email", "firstName", "id", "lastName"]);
+            assert.equal((await request(`/team-builder/courses/${otherCourse.id}/students`, instructor)).status, 403);
+            assert.equal((await request("/team-builder/courses/abc/students", instructor)).status, 400);
+            assert.equal((await request(`/team-builder/courses/${courseB.id}/students`, student)).status, 403);
+        });
+
         await t.test("existing team generation and publication work with email-only enrollments", async () => {
             const response = await request(`/team-builder/courses/${courseB.id}/teamsets`, instructor, {
                 method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name: "Email-only fixture", teamSize: 4})
