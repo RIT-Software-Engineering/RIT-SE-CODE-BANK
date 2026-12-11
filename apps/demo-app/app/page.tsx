@@ -27,6 +27,9 @@ export default function Home() {
           <Link href="/teambuilder" className="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700">
           Explore Teambuilder Components
           </Link>
+          <Link href="/shibboleth" className="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700">
+          Explore Shibboleth Service
+          </Link>
       </div>
     </main>
   );
