@@ -80,7 +80,7 @@ The project currently uses `prisma db push`. Review its schema warnings before a
 
 Backfill defaults to a read-only preview. `--apply` links only consistent records with approved institutional emails, preserving enrollment/team IDs. Missing emails, conflicting names, duplicate section records, mismatched existing links, and a legacy ID associated with multiple emails are reported for review and skipped. Reports contain enrollment IDs/reasons rather than emails, names, or university IDs. Rerunning the operation does not duplicate profiles or links.
 
-Development seeding is idempotent and role-aware: instructors get Professor records; students/TAs get Student profiles. Existing incorrectly seeded Professor rows are deliberately not deleted, so dependent records remain intact; role checks prevent those rows from granting access.
+Development seeding is idempotent and role-aware: instructors get Professor records; students/TAs get Student profiles. Existing incorrectly seeded Professor rows are deliberately not deleted, so dependent records remain intact; role checks prevent those rows from granting access. Instructor `canCreateCourses` is synced from `dev-users.json` on every seed and developer login (default `true`); see SHIBBOLETH.md.
 
 ## Verification
 

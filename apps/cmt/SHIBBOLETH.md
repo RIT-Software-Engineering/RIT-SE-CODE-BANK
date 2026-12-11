@@ -42,7 +42,7 @@ node --env-file=../.env prisma/backfill-cmt-access.js --grant-email=approved-pro
 
 Repeat `--grant-email=...` for additional approved professors. Revoke using `--revoke-email=...`, with a preview first and `--apply` afterward. These commands require database administration access and are not public APIs. Permission changes are re-read on subsequent requests. Revoking course creation does not remove existing ownership or teaching assignments.
 
-Development seeding creates approved instructor test profiles and student/TA test profiles. For an existing Professor it preserves the reviewed `canCreateCourses` value, including revocations; use the explicit grant command for existing test instructors. SSO mode disables developer login and skips development-user seeding.
+Development seeding creates instructor test profiles and student/TA test profiles. `backend/dev-users.json` is authoritative for these developer accounts: each seed, and each developer login, applies the file's values to new and existing rows. Instructor entries accept an optional `"canCreateCourses": false` (default `true`) to test a section instructor without global authoring; `prof5@rit.edu` is set up this way. Developer login provisions the logged-in account itself, so it works without a prior seed. SSO mode disables developer login and skips development-user seeding, so these rules never touch real accounts; use the grant/revoke commands above for those.
 
 ## Institutional verification contract
 

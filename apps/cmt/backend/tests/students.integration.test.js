@@ -218,8 +218,14 @@ test("minimal student profiles, roster compatibility, authenticated access and b
                 {...student, uid: `seed-student-${uid}`},
                 {uid: `seed-ta-${uid}`, email: taEmail, givenName: "TA", sn: "Fixture", roles: ["ta"]}
             ];
+            // A pre-migration dev row defaulted to false; dev-users.json is authoritative and restores it.
+            await prisma.professor.update({where: {id: uid}, data: {canCreateCourses: false}});
             await seedDevelopmentUsers(prisma, users);
             await seedDevelopmentUsers(prisma, users);
+            assert.equal((await prisma.professor.findUnique({where: {id: uid}})).canCreateCourses, true);
+            await seedDevelopmentUsers(prisma, [{...users[0], canCreateCourses: false}]);
+            assert.equal((await prisma.professor.findUnique({where: {id: uid}})).canCreateCourses, false);
+            await seedDevelopmentUsers(prisma, [users[0]]);
             assert.equal(await prisma.professor.count({where: {id: {in: users.slice(1).map(user => user.uid)}}}), 0);
             assert.equal(await prisma.student.count({where: {email: {in: [email, taEmail]}}}), 2);
         });

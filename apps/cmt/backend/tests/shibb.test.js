@@ -109,11 +109,14 @@ test("access backfill previews changes, refuses ambiguous profiles, and grants o
     assert.equal(writes.length, 0);
 });
 
-test("development seeding does not restore a revoked course-creation permission", async () => {
+test("development seeding applies dev-users.json course-creation permission to new and existing rows", async () => {
     const calls = [];
     const prisma = {professor: {upsert: async args => {calls.push(args);}}};
-    await seedDevelopmentUsers(prisma, [{uid: "fixture", email: "PROF@RIT.EDU", roles: ["instructor"], givenName: "Professor", sn: "Fixture"}]);
+    const fixture = {uid: "fixture", email: "PROF@RIT.EDU", roles: ["instructor"], givenName: "Professor", sn: "Fixture"};
+    await seedDevelopmentUsers(prisma, [fixture, {...fixture, canCreateCourses: false}]);
     assert.equal(calls[0].create.canCreateCourses, true);
-    assert.equal(calls[0].update.canCreateCourses, undefined);
+    assert.equal(calls[0].update.canCreateCourses, true);
     assert.equal(calls[0].where.email, "prof@rit.edu");
+    assert.equal(calls[1].create.canCreateCourses, false);
+    assert.equal(calls[1].update.canCreateCourses, false);
 });

@@ -17,6 +17,7 @@ import makeTeachingRouter from './routes/teaching.js';
 import requireTeachingInstructor from './middleware/requireTeachingInstructor.js';
 import { databaseAuthorization, publicCmtUser, resolveCmtUser } from './utils/cmtIdentity.js';
 import { issueCmtSession } from './utils/cmtSession.js';
+import { seedDevelopmentUsers } from './utils/seedUsers.js';
 import makeShibbSessionRouter from './routes/shibbSession.js';
 import holidayRoutes from './routes/holidays.js'; // add holiday route
 import notificationRoutes from "./routes/notifications.js"
@@ -125,12 +126,16 @@ app.post("/api/cmt/dev/login", async (req, res) => {
     const devUsers = JSON.parse(readFileSync(devUsersPath, "utf-8"));
 
     // Find user by email
-    const user = devUsers.find(u => u.email === email);
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const user = devUsers.find(u => u.email?.trim().toLowerCase() === normalizedEmail);
 
     if (!user || user.password !== password) {
       return res.status(401).json({ error: "Invalid email or password" });
     }
 
+    // dev-users.json is authoritative for dev accounts: provision/sync this account's
+    // profiles and permissions so login works without a prior seed or manual DB edits.
+    await seedDevelopmentUsers(prisma, [user]);
     const cmtUser = await resolveCmtUser(prisma, user);
     const expiresInMs = issueCmtSession(res, cmtUser);
     res.json({success: true, user: {...publicCmtUser(cmtUser), expiresInMs}});
