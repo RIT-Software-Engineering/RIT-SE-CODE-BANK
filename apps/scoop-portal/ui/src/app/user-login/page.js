@@ -24,7 +24,8 @@ export default function AuthPage() {
       try {
         // Check SAML auth session
         const authRes = await fetch(
-          `${process.env.NEXT_PUBLIC_AUTH_URL}/me`,
+          // `${process.env.NEXT_PUBLIC_AUTH_URL}/me`,
+          `https://apps-staging.se.rit.edu/auth/me`,
           {
             credentials: "include",
           }
@@ -158,7 +159,8 @@ export default function AuthPage() {
   const handleLogin = () => {
     setLoginLoading(true);
     window.location.href = `${
-      process.env.NEXT_PUBLIC_AUTH_URL
+      // process.env.NEXT_PUBLIC_AUTH_URL
+      "https://apps-staging.se.rit.edu/auth"
     }/login?returnTo=${encodeURIComponent(
       "https://apps-staging.se.rit.edu/scoop-portal/dashboard"
       // "http://localhost:3020/scoop-portal/dashboard"

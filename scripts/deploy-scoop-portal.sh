@@ -58,7 +58,8 @@ ssh -i  "$DEPLOY_KEY" "${VM_USER}@${VM_HOST}" << ENDSSH
 #	create_env_file "$PORTAL_UI_DIR/.env" \
 #	'PORT=3020
 #	API_PORT=5020
-#	NEXT_PUBLIC_URL_BASE_PATH=/scoop-portal'
+#	NEXT_PUBLIC_URL_BASE_PATH=/scoop-portal
+#	NEXT_PUBLIC_AUTH_URL=https://apps-staging.se.rit.edu/auth'
 
 #	create_env_file "$PORTAL_UI_DIR/.env.development" \
 #   'NEXT_PUBLIC_API_URL=http://localhost:5002/scoop-portal
