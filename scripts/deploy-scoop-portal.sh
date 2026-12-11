@@ -61,8 +61,11 @@ ssh -i  "$DEPLOY_KEY" "${VM_USER}@${VM_HOST}" << ENDSSH
 #	NEXT_PUBLIC_URL_BASE_PATH=/scoop-portal'
 
 #	create_env_file "$PORTAL_UI_DIR/.env.development" \
-#	'NEXT_PUBLIC_API_URL=http://localhost:5020
-#	NEXT_PUBLIC_WORKFLOWS_API_URL=http://localhost:5001'
+#   'NEXT_PUBLIC_API_URL=http://localhost:5002/scoop-portal
+#	NEXT_PUBLIC_WORKFLOWS_API_URL=http://localhost:5001/scoop-portal/workflow-api
+#	NEXT_PUBLIC_NOTIFICATION=/api/notifications
+#	NEXT_PUBLIC_URL_BASE_PATH=/scoop-portal
+#	NEXT_PUBLIC_AUTH_URL=https://apps-staging.se.rit.edu/auth'
 
 #	create_env_file "$WORKFLOW_SERVER_DIR/.env" \
 #	'DATABASE_URL="mysql://root:password@localhost:3307/scoop_portal_demo"

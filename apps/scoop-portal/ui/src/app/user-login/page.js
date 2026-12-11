@@ -161,12 +161,13 @@ export default function AuthPage() {
       process.env.NEXT_PUBLIC_AUTH_URL
     }/login?returnTo=${encodeURIComponent(
       "https://apps-staging.se.rit.edu/scoop-portal/dashboard"
+      // "http://localhost:3020/scoop-portal/dashboard"
       // "https://apps.se.rit.edu/auth/me"
       // `${process.env.NEXT_PUBLIC_API_URL}/dashboard` 
       // "https://apps-staging.se.rit.edu/scoop-portal/dashboard"
     )}`;
     
-   router.push("dashboard");
+  //  router.push("dashboard");
   };
 
   if (loading) {
