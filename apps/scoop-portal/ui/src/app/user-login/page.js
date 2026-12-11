@@ -160,10 +160,10 @@ export default function AuthPage() {
     window.location.href = `${
       process.env.NEXT_PUBLIC_AUTH_URL
     }/login?returnTo=${encodeURIComponent(
-      // "https://apps.se.rit.edu/scoop-portal/dashboard"
+      "https://apps-staging.se.rit.edu/scoop-portal/dashboard"
       // "https://apps.se.rit.edu/auth/me"
       // `${process.env.NEXT_PUBLIC_API_URL}/dashboard` 
-      "http://apps-staging.se.rit.edu/scoop-portal/dashboard"
+      // "https://apps-staging.se.rit.edu/scoop-portal/dashboard"
     )}`;
     
    router.push("dashboard");
