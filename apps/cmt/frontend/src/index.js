@@ -23,6 +23,7 @@ import { TemplateDashboard } from "./pages/template/TemplateDashboard.jsx";
 import { serializeError } from "@se-code-bank/cmt-shared-utilities";
 import SettingsPage from "./pages/SettingsPage.jsx";
 import ShibbLoginPage from "./pages/ShibbLoginPage.jsx";
+import CommunityListPage from "./pages/CommunityListPage.jsx";
 
 /* ------------------------------------------------------------------
    Suppress noisy ResizeObserver errors in development
@@ -65,7 +66,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route path="student/teams" element={<RequireAuth learning><StudentTeamsPage /></RequireAuth>} />
           <Route path="teaching" element={<RequireAuth teaching><TeachingSectionsPage /></RequireAuth>} />
           <Route path="teaching/:id" element={<RequireAuth teaching><TeachingSectionPage /></RequireAuth>} />
-
+          <Route path="courses/:id/teams" element={<RequireAuth teachingInstructor><CommunityListPage /></RequireAuth>}/>
           {/* Professor-only routes */}
           <Route 
             path="teambuilder" 

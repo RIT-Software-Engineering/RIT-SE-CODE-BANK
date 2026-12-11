@@ -52,6 +52,8 @@ model Course {
   professorId     String
   professors      Professor      @relation(fields: [professorId], references: [id])
   sessions        Session[]
+  communityId     Int?            @unique
+  communityManagerId  Int?
   tbenrollment    TBEnrollment[]
   tbteamset       TBTeamSet[]
   workflowId      String

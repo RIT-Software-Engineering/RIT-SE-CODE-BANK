@@ -154,6 +154,20 @@ export default function makeTeamBuilderRouter(prisma) {
     }
   );
 
+  router.get("/courses/:courseId/students", async (req, res) => {
+    const courseId = parseInt(req.params.courseId);
+
+    if (!courseId || courseId < 1){
+      return res.status(400).json({error: "Missing or invalid course ID"});
+    }
+
+    const students = await prisma.TBEnrollment.findMany({
+      where: {courseId}, select: {id: true, email: true, firstName: true, lastName: true},
+      orderBy: [{lastName: "asc"}, {email:"asc"}]
+    });
+    res.json({students});
+  });
+
   // ---------- GENERATE TEAMSET (for this prof + course) ----------
   // POST /api/team-builder/courses/:courseId/teamsets
   router.post("/courses/:courseId/teamsets", async (req, res) => {

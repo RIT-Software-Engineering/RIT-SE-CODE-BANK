@@ -80,6 +80,9 @@ export function NavigateButton(props) {
 		case /CHECKMARK_PUBLISH_SITE/.test(props.actionWithContexts.processedAction?.parsedMetadata?.code):
 			label = "Jump to Site Generation Page";
 			break;
+		case /^TEAM_/.test(props.actionWithContexts.processedAction?.parsedMetadata?.code):
+			label = "Open Team Builder";
+			break;
 		default:
 			label = "Navigate";
 			break;

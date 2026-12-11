@@ -13,6 +13,7 @@ import { PendingNotifications } from '../../components/PendingNotification.jsx'
 import { NotificationPreview } from '../../components/NotificationPreview.jsx'
 import { CourseSections } from './CourseSections.jsx'
 import TeachingStaff from './TeachingStaff.jsx'
+import CourseStudents from './CourseStudents.jsx'
 
 /**
  * @import { FetchToCallback } from "@se-code-bank/workflows-ecosystem"
@@ -83,6 +84,14 @@ export function CourseDashboard() {
         [actionsWithContexts]
     )
 
+    const teamActions = useMemo(
+        () => execActionsWithContexts.filter(
+            awc => flattenActionsWithContexts([awc]).some(
+                item => item.processedAction?.parsedMetadata?.code?.startsWith("TEAM_")
+            )
+        ),[execActionsWithContexts]
+    )
+
     const startCourseButton = (!course?.isTemplate && execState != null) 
         ? (started ? 
             <Button disabled>Course in Progress</Button> : <Button onClick={startCourse}>Start Course</Button>)
@@ -101,12 +110,19 @@ export function CourseDashboard() {
                     <div className='min-w-0 flex-1'>
                         <CourseInfo course={course} action={startCourseButton} />
                         <div className="py-3"><TeachingStaff key={course.id} course={course} /></div>
+                        <CourseStudents key={course.id} course={course} />
                         <CourseSections key={course.id} course={course}>
                             <div className="h-10"></div>
                             <div className="flex justify-center">
                                 <div className="max-w-screen-xl w-full">
                                     {workflow && (
                                         <CMTWorkflow key={course.id} refresh={update} fetchToCallback={fetchToCallback} actionsWithContexts={actionsWithContexts} course={course} workflow={workflow}/>
+                                    )}
+                                    {/* remove the started check if teams should appear whether or not a course has started */}
+                                    {started && teamActions.length > 0 && (
+                                        <CMTWorkflow key={`teams-${course.id}`} refresh={update} fetchToCallback={fetchToCallback} actionsWithContexts={teamActions} course={course}
+                                            workflow={{...execWorkflow, baseAction: {name: "Teams", description: "Set up teams for this course section"}}}
+                                        />
                                     )}
                                     {/* displays course execution workflow & actions on page. decide whether to have on the page or on a separate page */}
                                     {/* {execWorkflow && (

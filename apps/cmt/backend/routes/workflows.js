@@ -270,7 +270,7 @@ router.get("/actionTemplate/workflow/:workflowId", async (req, res) => {
 
     const usedCodes = ["COURSE_SECTION", "NUMBER_STUDENTS", "COURSE_SEMESTER", "COURSE_DAYS", 
         "COURSE_SYLLABUS", "COURSE_START_DATE", "CHECKMARK_PUBLISH_SITE", "COURSE_HOLIDAYS", 
-        "START_COURSE", ...Object.values(actionCodeForEvent)].filter(
+        "START_COURSE", "TEAM_CREATE_COMMUNITY", "TEAM_ADD_STUDENTS", "TEAM_FORMATION", ...Object.values(actionCodeForEvent)].filter(
         code => findActionsWithContextsByCode(actionsWithContexts, code).length > 0
     );
 

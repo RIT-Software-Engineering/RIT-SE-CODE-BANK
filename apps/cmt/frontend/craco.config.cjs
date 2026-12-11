@@ -1,4 +1,4 @@
-const packagesToLoad = ['apps/workflow/ecosystem', 'apps/cmt/shared-utilities']
+const packagesToLoad = ['apps/workflow/ecosystem', 'apps/cmt/shared-utilities', 'packages/teambuilding-components']
 packagesToLoad.forEach((path, _, array) => array.push(path.replaceAll('/', '\\'))) // This is because I don't know how webpack does its naming stuff on Linux
 
 const matchJavascript = /\.[jt]sx?$/
@@ -29,6 +29,10 @@ module.exports = {
             oneOfRule.oneOf.unshift({
                 test: matchJavascript,
                 include: modulePath => packagesToLoad.some(pkgPath => modulePath.includes(pkgPath)),
+                type: 'javascript/auto',
+                resolve: {
+                    fullySpecified: false,
+                },
                 use: {
                     loader: require.resolve('babel-loader'),
                     options: {
@@ -53,6 +57,14 @@ module.exports = {
             ...devServerConfig,
             allowedHosts: "all",
             host: "0.0.0.0",
+            proxy: [
+                {
+                    context: ["/teambuilding/api"],
+                    target: "http://localhost:3000",
+                    pathRewrite: { "^/teambuilding/api/+": "/api/" },
+                },
+                ...(Array.isArray(devServerConfig.proxy) ? devServerConfig.proxy : []),
+            ],
         }
     },
 }

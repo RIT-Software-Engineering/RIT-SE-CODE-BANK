@@ -8,6 +8,9 @@ import LoginWrapper from "../utils/LoginWrapper.js";
 /**
  * @param {Object} props
  * @param {string[]} [props.roles]
+ * @param {boolean} [props.teachingInstructor]
+ * @param {boolean} [props.teaching]
+ * @param {boolean} [props.learning]
  * @param {import("react").ReactNode} props.children 
  * @returns 
  */

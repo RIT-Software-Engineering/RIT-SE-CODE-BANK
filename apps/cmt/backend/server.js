@@ -15,13 +15,14 @@ import makeStudentRouter from './routes/students.js';
 import makeAuthRouter from './routes/auth.js';
 import makeTeachingRouter from './routes/teaching.js';
 import requireTeachingInstructor from './middleware/requireTeachingInstructor.js';
+import holidayRoutes from './routes/holidays.js';
+import notificationRoutes from "./routes/notifications.js";
+import noteRoutes from "./routes/notes.js";
+import teamBuildingAccountRoutes from "./routes/teamBuildingAccount.js"
 import { databaseAuthorization, publicCmtUser, resolveCmtUser } from './utils/cmtIdentity.js';
 import { issueCmtSession } from './utils/cmtSession.js';
 import { seedDevelopmentUsers } from './utils/seedUsers.js';
 import makeShibbSessionRouter from './routes/shibbSession.js';
-import holidayRoutes from './routes/holidays.js'; // add holiday route
-import notificationRoutes from "./routes/notifications.js"
-import noteRoutes from "./routes/notes.js"
 
 import path from "path";
 import { fileURLToPath } from "url";
@@ -184,6 +185,7 @@ app.use("/api/cmt/resources", resourceRoutes);
 app.use("/api/cmt/holidays", holidayRoutes);
 app.use("/api/cmt/notifications", notificationRoutes);
 app.use("/api/cmt/notes", noteRoutes);
+app.use("/api/cmt/teambuilding", teamBuildingAccountRoutes);
 app.use("/api/cmt/in-app-notices", makeInAppNoticeRouter(prisma));
 
 /* ------------------------------------------------------------------
