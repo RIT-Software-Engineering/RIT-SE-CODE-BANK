@@ -270,6 +270,9 @@ function HolidayModal({holiday, showNotify, onConfirm, onClose}) {
                 <p>
                     {isDelete
                         ? 'This removes the holiday from the schedule. Any waiting reminder for it will be cancelled.'
+                        : isAdd ? (showNotify
+                            ? 'This adds the holiday to the course schedule.'
+                            : 'This adds the holiday to the course schedule. When you start the course, a reminder is scheduled for 7 days before it.')
                         : 'The changes will be reflected on the schedule.'}
                 </p>
                 {askNotify &&
