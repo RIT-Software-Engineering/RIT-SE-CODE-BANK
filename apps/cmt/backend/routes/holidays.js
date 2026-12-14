@@ -2,8 +2,8 @@ import express from "express";
 
 import { PrismaClient } from '../prisma/generated/client/index.js'
 import { workflowsFetch } from "@se-code-bank/cmt-shared-utilities"
-import { notifyOfHoliday, hasStarted, updateNotification, getReminderDate, deleteNotification, validateSendDate } from "../utils/notifier.js";
-import { latestNotifyTime } from "../utils/courseClock.js";
+import courseNow, { latestNotifyTime } from "../utils/courseClock.js";
+import { authorizeActionState, authorizeSection } from "../utils/sectionPermissions.js";
 
 const prisma = new PrismaClient();
 
@@ -17,6 +17,16 @@ function validateHolidayDates(startDate, endDate){
         return "End date cannot be before start date";
     }
     return null;
+}
+
+async function addReminder(course, holiday){
+    if (getReminderDate(holiday) <= courseNow()) return;
+    
+    try{
+        await scheduleHolidayReminders({...course, holidays: [holiday]});
+    } catch(error){
+        console.error('Failed to schedule holiday reminder:', error.message);
+    }
 }
 
 /** GET /api/cmt/holidays/:courseId
@@ -70,6 +80,10 @@ router.post("/", async (req, res) => {
             course: {connect: {id: parseInt(id)}}
         }
     });
+
+    if (started){
+        await addReminder(course, holiday);
+    }
 
     res.json({ holiday, change: 'add', notifyPrompt: started })
 });
@@ -134,7 +148,7 @@ router.put("/course/:courseId", async (req, res) => {
 
     if (dateError) return res.status(400).json({error: {userFacingMessage: dateError}});
     
-    await prisma.holiday.create({
+    const holiday = await prisma.holiday.create({
         data: {
             name: holidayName, 
             date: new Date(date),
@@ -142,6 +156,11 @@ router.put("/course/:courseId", async (req, res) => {
             course: {connect: {id: parseInt(courseId)}}
         }
     })
+
+    const course = await prisma.course.findUnique({where: {id: parseInt(courseId)}});
+    if (await hasStarted(course)){
+        await addReminder(course, holiday);
+    }
 
     if (actionStateId){
         await workflowsFetch('POST', '/states/handleSubmit', {actionStateId, stateType: 'completed'})
@@ -217,6 +236,10 @@ router.put("/:holidayId", async (req, res) => {
             sendAt: isAutomaticReminder ? getReminderDate(updatedHoliday)
                 : (notice.sendAt < cutoffDate ? notice.sendAt : cutoffDate)
         });
+    }
+
+    if (started){
+        await addReminder(existing.course, updatedHoliday);
     }
     
     res.json({ holiday: updatedHoliday, change: 'update', notifyPrompt: started})
