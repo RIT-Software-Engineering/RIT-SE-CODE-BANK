@@ -110,7 +110,7 @@ export function CourseDashboard() {
                     <div className='min-w-0 flex-1'>
                         <CourseInfo course={course} action={startCourseButton} />
                         <div className="py-3"><TeachingStaff key={course.id} course={course} /></div>
-                        <CourseStudents key={course.id} course={course} />
+                        <CourseStudents key={`students-${course.id}`} course={course} />
                         <CourseSections key={course.id} course={course}>
                             <div className="h-10"></div>
                             <div className="flex justify-center">
