@@ -14,6 +14,7 @@ export default function StudentCourseSchedulePage() {
     return <StudentPageLayout title={course ? `${course.classId} — Schedule` : "Course Schedule"}
         loading={loading} error={error} refresh={refresh}>
         <Link to="/student/courses" className="btn btn-outline-secondary mb-3">Back to My Courses</Link>
+        {course?.hasCommunity && <Link to={`/student/courses/${id}/team`} className="btn btn-primary mb-3 ms-2">View your team</Link>}
         {course && <div className="d-flex flex-wrap gap-3 text-secondary small mb-3">
             <span className="text-body text-break">{course.name}</span>
             <span>Section: {course.section || "Not specified"}</span>
