@@ -47,7 +47,7 @@ test("note reminders against the database", {skip: !process.argv.includes("--dat
             assert.equal(rows.length, 1);
             assert.equal(rows[0].status, "SCHEDULED");
             assert.equal(rows[0].context.noteText, note.text);
-            assert.deepEqual(rows[0].recipients, [{email: `${uid}@example.invalid`, uid}]);
+            assert.deepEqual(rows[0].recipients, [{email: `${uid}@example.invalid`, role: 'professor', uid}]);
             assert.equal(rows[0].sendAt.toISOString(), "2999-01-01T14:00:00.000Z");
         });
 
@@ -178,12 +178,15 @@ test("note reminders against the database", {skip: !process.argv.includes("--dat
             assert.equal((await rowsFor(courseA.id, note.id)).length, 0);
         });
 
-        await t.test("update does not touch a failed row", async () => {
+        await t.test("update refreshes a failed row and leaves it failed", async () => {
             const note = newNote("Original");
             await approveReminder(courseA, user, note);
             await setStatus((await rowsFor(courseA.id, note.id))[0].id, "FAILED");
             await updateReminder(courseA, {...note, text: "Changed", dueAt: LATER});
-            assert.equal((await rowsFor(courseA.id, note.id))[0].context.noteText, "Original");
+
+            const [row] = await rowsFor(courseA.id, note.id);
+            assert.equal(row.status, "FAILED");
+            assert.equal(row.context.noteText, "Changed");
         });
 
         await t.test("update with a cleared date does nothing to a row that was already sent", async () => {

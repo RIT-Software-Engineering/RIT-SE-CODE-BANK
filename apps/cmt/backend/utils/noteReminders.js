@@ -87,7 +87,7 @@ export async function cancelReminder(courseId, noteId) {
 
 export async function updateReminder(course, note){
     const reminder = await findRow(course.id, note.id);
-    if (!reminder || reminder.status !== 'SCHEDULED') return;
+    if (!reminder || (reminder.status !== 'SCHEDULED' && reminder.status !== 'FAILED')) return;
 
     if (!note.dueAt){
         await deleteNotification(reminder.id);
