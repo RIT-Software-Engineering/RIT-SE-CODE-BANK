@@ -11,12 +11,12 @@ export default function ControlPanel({ onAssemble, onRun, onStepForward, onStepB
     return (
         // all the buttons in the control panel, all have same styling
         //functionality handled in App
-        <div data-tour="buttons" className="bg-s h-full bg-main-secondary flex flex-row items-center justify-center gap-4 py-4">
-            <Button variant="primary" onClick={onAssemble} disabled={!canAssemble} className={getButtonClass(canAssemble)}>Assemble</Button>
-            <Button variant="primary" onClick={onRun} disabled={!canRun} className={getButtonClass(canRun)}> Run </Button>
-            <Button variant="primary" onClick={onStepBackward} disabled={!canStepBackward} className={getButtonClass(canStepBackward)}> Backstep </Button>
-            <Button variant="primary" onClick={onStepForward} disabled={!canStepForward} className={getButtonClass(canStepForward)}> Nextstep </Button>
-            <Button variant="primary" onClick={onRestart} disabled={!canRestart} className={getButtonClass(canRestart)}>Restart</Button>
+        <div className="bg-s h-full bg-main-secondary flex flex-row items-center justify-center gap-4 py-4">
+            <Button data-tour="assemble" variant="primary" onClick={onAssemble} disabled={!canAssemble} className={getButtonClass(canAssemble)}>Assemble</Button>
+            <Button data-tour="run" variant="primary" onClick={onRun} disabled={!canRun} className={getButtonClass(canRun)}> Run </Button>
+            <Button data-tour="backstep" variant="primary" onClick={onStepBackward} disabled={!canStepBackward} className={getButtonClass(canStepBackward)}> Backstep </Button>
+            <Button data-tour="nextstep" variant="primary" onClick={onStepForward} disabled={!canStepForward} className={getButtonClass(canStepForward)}> Nextstep </Button>
+            <Button data-tour="restart" variant="primary" onClick={onRestart} disabled={!canRestart} className={getButtonClass(canRestart)}>Restart</Button>
         </div>
     )
 }
