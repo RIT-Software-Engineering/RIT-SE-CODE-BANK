@@ -2,12 +2,21 @@ import express from "express";
 
 import { PrismaClient } from '../prisma/generated/client/index.js'
 import { workflowsFetch } from "@se-code-bank/cmt-shared-utilities"
-import { notifyOfHoliday, hasStarted, updateNotification, getReminderDate, deleteNotification, validateSendDate } from "../utils/notifier.js";
-import { latestNotifyTime } from "../utils/courseClock.js";
+import { notifyOfHoliday, hasStarted, updateNotification, getReminderDate, deleteNotification, validateSendDate, scheduleHolidayReminders } from "../utils/notifier.js";
+import courseNow, { latestNotifyTime } from "../utils/courseClock.js";
+import { authorizeActionState, authorizeSection } from "../utils/sectionPermissions.js";
 
 const prisma = new PrismaClient();
 
 const router = express.Router();
+const readGuard = authorizeSection(prisma, "viewTeaching", "courseId");
+const courseGuard = authorizeSection(prisma, "editMaterials", "courseId");
+const newHolidayGuard = authorizeSection(prisma, "editMaterials", req => req.body.id);
+const holidayGuard = authorizeSection(prisma, "editMaterials", async req => {
+    const holiday = await prisma.holiday.findUnique({where: {id: Number(req.params.holidayId)}});
+    return holiday?.courseId;
+});
+
 export default router
 
 // if end date comes before start date, return an error message.
@@ -19,11 +28,21 @@ function validateHolidayDates(startDate, endDate){
     return null;
 }
 
+async function addReminder(course, holiday){
+    if (getReminderDate(holiday) <= courseNow()) return;
+    
+    try{
+        await scheduleHolidayReminders({...course, holidays: [holiday]});
+    } catch(error){
+        console.error('Failed to schedule holiday reminder:', error.message);
+    }
+}
+
 /** GET /api/cmt/holidays/:courseId
  * Gets all the holidays for a course, including the holiday name, start date, and end date
  * When successful, returns an array of holidays for the course
  */
-router.get("/:courseId", async(req, res) => {
+router.get("/:courseId", readGuard, async(req, res) => {
     const { courseId } = req.params;
     const holidays = await prisma.holiday.findMany({
         where: {courseId: parseInt(courseId)}
@@ -44,7 +63,7 @@ router.get("/:courseId", async(req, res) => {
  * }
  * ```
  */
-router.post("/", async (req, res) => {
+router.post("/", newHolidayGuard, async (req, res) => {
     const { name, date, endDate, id, notify, sendAt } = req.body;
     const dateError = validateHolidayDates(date, endDate);
 
@@ -71,6 +90,10 @@ router.post("/", async (req, res) => {
         }
     });
 
+    if (started){
+        await addReminder(course, holiday);
+    }
+
     res.json({ holiday, change: 'add', notifyPrompt: started })
 });
 
@@ -78,7 +101,7 @@ router.post("/", async (req, res) => {
  * POST /api/cmt/holidays/:holidayId/notify
  * Create notification for the specific holiday, which can be sent now or later
  */
-router.post('/:holidayId/notify', async (req, res) => {
+router.post('/:holidayId/notify', holidayGuard, async (req, res) => {
     const {holidayId} = req.params;
     const {change, notify, sendAt} = req.body;
     let notified = null;
@@ -90,9 +113,6 @@ router.post('/:holidayId/notify', async (req, res) => {
 
     if (!holiday){
         return res.status(404).json({success: false, message: "Holiday not found"});
-    }
-    if (holiday.course.professorId !== req.user.uid){
-        return res.status(403).json({success: false, message: "Unauthorized access"});
     }
 
     if (!await hasStarted(holiday.course)){
@@ -126,15 +146,16 @@ router.post('/:holidayId/notify', async (req, res) => {
  * PUT /api/cmt/holidays/course/:courseId
  * Creates a new holiday for a course through the holiday action
  */
-router.put("/course/:courseId", async (req, res) => {
+router.put("/course/:courseId", courseGuard, async (req, res) => {
     const { courseId } = req.params;
     const { holidayName, date, endDate } = req.body;
     const { asid: actionStateId } = req.query;
     const dateError = validateHolidayDates(date, endDate);
 
     if (dateError) return res.status(400).json({error: {userFacingMessage: dateError}});
-    
-    await prisma.holiday.create({
+    if (actionStateId) await authorizeActionState(prisma, req.user, actionStateId, courseId, workflowsFetch);
+
+    const holiday = await prisma.holiday.create({
         data: {
             name: holidayName, 
             date: new Date(date),
@@ -142,6 +163,11 @@ router.put("/course/:courseId", async (req, res) => {
             course: {connect: {id: parseInt(courseId)}}
         }
     })
+
+    const course = await prisma.course.findUnique({where: {id: parseInt(courseId)}});
+    if (await hasStarted(course)){
+        await addReminder(course, holiday);
+    }
 
     if (actionStateId){
         await workflowsFetch('POST', '/states/handleSubmit', {actionStateId, stateType: 'completed'})
@@ -160,7 +186,7 @@ router.put("/course/:courseId", async (req, res) => {
  * }
  * ```
  */ 
-router.put("/:holidayId", async (req, res) => {
+router.put("/:holidayId", holidayGuard, async (req, res) => {
     const {holidayId} = req.params;
     const {name, date, endDate, notify, sendAt} = req.body;
     const dateError = validateHolidayDates(date, endDate);
@@ -176,11 +202,9 @@ router.put("/:holidayId", async (req, res) => {
     }
     
     const started = await hasStarted(existing.course)
-    const pendingNotice = await prisma.notification.findFirst({
-        where: {courseId: existing.courseId, triggerId: existing.id, event: 'holiday', status: 'SCHEDULED'},
-    })
+    const shouldReplace = notify === 'now' || notify === 'later'
 
-    if (started && !pendingNotice && notify === 'later'){
+    if (started && notify === 'later'){
         const check = validateSendDate(sendAt, latestNotifyTime(new Date(date)));
         if (check.error){
             return res.status(400).json({error: {userFacingMessage: check.error}});
@@ -196,24 +220,42 @@ router.put("/:holidayId", async (req, res) => {
         },
     });
 
-    if (pendingNotice){
-        await updateNotification(pendingNotice.id, {
-            context: {...pendingNotice.context, 
+    const pendingNotices = await prisma.notification.findMany({
+        where: {courseId: existing.courseId, triggerId: existing.id, event: {in: ['holiday', 'holiday_update']}, status: {in: ['SCHEDULED', 'FAILED']}},
+    });
+    const oldSendAt = getReminderDate(existing).getTime();
+    const cutoffDate = latestNotifyTime(updatedHoliday.date);
+
+    for (const notice of pendingNotices){
+        const isAutomaticReminder = notice.event === 'holiday' && notice.sendAt.getTime() === oldSendAt;
+        
+        if (shouldReplace && (!isAutomaticReminder || notice.status === 'FAILED')){
+            await deleteNotification(notice.id);
+            continue;
+        }
+
+        await updateNotification(notice.id, {
+            context: {.../** @type {Record<string, unknown>} */ (notice.context), 
                 holidayName: updatedHoliday.name, 
                 date: updatedHoliday.date.toISOString().split('T')[0], 
                 endDate: updatedHoliday.endDate ? updatedHoliday.endDate.toISOString().split('T')[0] : null
             },
-            sendAt: getReminderDate(updatedHoliday)
+            sendAt: isAutomaticReminder ? getReminderDate(updatedHoliday)
+                : (notice.sendAt < cutoffDate ? notice.sendAt : cutoffDate)
         });
     }
+
+    if (started){
+        await addReminder(existing.course, updatedHoliday);
+    }
     
-    res.json({ holiday: updatedHoliday, change: 'update', notifyPrompt: started && !pendingNotice})
+    res.json({ holiday: updatedHoliday, change: 'update', notifyPrompt: started})
 });
 
 /** DELETE /api/cmt/holidays/:courseId/:holidayId
  * Deletes a holiday from the DB and returns it so we can update the UI
  */ 
-router.delete("/:holidayId", async (req, res) => {
+router.delete("/:holidayId", holidayGuard, async (req, res) => {
     const {holidayId} = req.params;
     const holiday = await prisma.holiday.delete({
         where: {id: parseInt(holidayId)}

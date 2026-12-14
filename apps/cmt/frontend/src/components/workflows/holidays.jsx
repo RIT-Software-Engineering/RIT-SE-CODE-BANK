@@ -141,7 +141,8 @@ export function Holidays() {
         setPendingHoliday(null)
         loadHolidays()
         window.dispatchEvent(new Event(HOLIDAYS_CHANGED)) // trigger an event when there is a change to holidays so the holidays in session.jsx isn't stale
-        
+        notifyListChanged();
+
         if (isAdd){ 
             setHolidayName('');
             setDate('');
@@ -270,6 +271,9 @@ function HolidayModal({holiday, showNotify, onConfirm, onClose}) {
                 <p>
                     {isDelete
                         ? 'This removes the holiday from the schedule. Any waiting reminder for it will be cancelled.'
+                        : isAdd ? (showNotify
+                            ? 'This adds the holiday to the course schedule.'
+                            : 'This adds the holiday to the course schedule. If it is more than 7 days away, a reminder is scheduled for 7 days before it.')
                         : 'The changes will be reflected on the schedule.'}
                 </p>
                 {askNotify &&
