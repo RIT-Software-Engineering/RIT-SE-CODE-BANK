@@ -176,11 +176,9 @@ router.put("/:holidayId", async (req, res) => {
     }
     
     const started = await hasStarted(existing.course)
-    const pendingNotice = await prisma.notification.findFirst({
-        where: {courseId: existing.courseId, triggerId: existing.id, event: 'holiday', status: 'SCHEDULED'},
-    })
+    const shouldReplace = notify === 'now' || notify === 'later'
 
-    if (started && !pendingNotice && notify === 'later'){
+    if (started && notify === 'later'){
         const check = validateSendDate(sendAt, latestNotifyTime(new Date(date)));
         if (check.error){
             return res.status(400).json({error: {userFacingMessage: check.error}});
@@ -196,18 +194,32 @@ router.put("/:holidayId", async (req, res) => {
         },
     });
 
-    if (pendingNotice){
-        await updateNotification(pendingNotice.id, {
-            context: {...pendingNotice.context, 
+    const pendingNotices = await prisma.notification.findMany({
+        where: {courseId: existing.courseId, triggerId: existing.id, event: {in: ['holiday', 'holiday_update']}, status: {in: ['SCHEDULED', 'FAILED']}},
+    });
+    const oldSendAt = getReminderDate(existing).getTime();
+    const cutoffDate = latestNotifyTime(updatedHoliday.date);
+
+    for (const notice of pendingNotices){
+        const isAutomaticReminder = notice.event === 'holiday' && notice.sendAt.getTime() === oldSendAt;
+        
+        if (shouldReplace && (!isAutomaticReminder || notice.status === 'FAILED')){
+            await deleteNotification(notice.id);
+            continue;
+        }
+
+        await updateNotification(notice.id, {
+            context: {.../** @type {Record<string, unknown>} */ (notice.context), 
                 holidayName: updatedHoliday.name, 
                 date: updatedHoliday.date.toISOString().split('T')[0], 
                 endDate: updatedHoliday.endDate ? updatedHoliday.endDate.toISOString().split('T')[0] : null
             },
-            sendAt: getReminderDate(updatedHoliday)
+            sendAt: isAutomaticReminder ? getReminderDate(updatedHoliday)
+                : (notice.sendAt < cutoffDate ? notice.sendAt : cutoffDate)
         });
     }
     
-    res.json({ holiday: updatedHoliday, change: 'update', notifyPrompt: started && !pendingNotice})
+    res.json({ holiday: updatedHoliday, change: 'update', notifyPrompt: started})
 });
 
 /** DELETE /api/cmt/holidays/:courseId/:holidayId

@@ -141,7 +141,8 @@ export function Holidays() {
         setPendingHoliday(null)
         loadHolidays()
         window.dispatchEvent(new Event(HOLIDAYS_CHANGED)) // trigger an event when there is a change to holidays so the holidays in session.jsx isn't stale
-        
+        notifyListChanged();
+
         if (isAdd){ 
             setHolidayName('');
             setDate('');
