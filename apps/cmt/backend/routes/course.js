@@ -538,26 +538,24 @@ router.put('/:id', authorizeSection(prisma, "editMaterials", "id"), async (req, 
    
     if (updatedCourse.startDate && updatedCourse.days && (updateData.startDate !== undefined || updateData.days !== undefined)){
         const sessions = await prisma.session.findMany({
-            where: { courseId: Number(id) }
+            where: { courseId: Number(id) }, orderBy: {sessionNum: "asc"}
         });
         const courseDays = updatedCourse.days.split(", ");
-        const courseStartDate = new Date(updatedCourse.startDate);
-        const allDays = ['Mo', 'Tu', 'We', 'Tr', 'Fr', 'Sa', 'Su'];
+        const allDays = ['Su', 'Mo', 'Tu', 'We', 'Tr', 'Fr', 'Sa'];
 
-        // AI - generated code
-        let sessionDate = new Date(courseStartDate.setDate(courseStartDate.getDate() + ((allDays.indexOf(courseDays[0]) + 7 - courseStartDate.getDay()) % 7)-1));
-
+        const sessionDate = new Date(updatedCourse.startDate);
+        sessionDate.setUTCDate(sessionDate.getUTCDate() - 1);
         const holidays = updatedCourse.holidays ?? [];
 
         await Promise.all(sessions.map(async session => {
-            sessionDate.setDate(sessionDate.getDate() + 1);
+            sessionDate.setUTCDate(sessionDate.getUTCDate() + 1);
             const dayOf = date => new Date(date).toISOString().split('T')[0];
             const isHoliday = date => holidays.find(holiday => dayOf(date) >= dayOf(holiday.date) && dayOf(date) <= dayOf(holiday.endDate ?? holiday.date));
 
             // if date is a holiday or within a holiday period, skip it 
             // until the next non-holiday course date
-            while (!courseDays.includes(allDays[sessionDate.getDay()]) || isHoliday(sessionDate)) {
-                sessionDate.setDate(sessionDate.getDate() + 1);
+            while (!courseDays.includes(allDays[sessionDate.getUTCDay()]) || isHoliday(sessionDate)) {
+                sessionDate.setUTCDate(sessionDate.getUTCDate() + 1);
             }
 
             await prisma.session.update({
