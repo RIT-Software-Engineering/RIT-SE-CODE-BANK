@@ -135,7 +135,7 @@ export function CourseDashboard() {
                             <div id="materials">
                                 <ResourceManager  key={course.id} courseId={course.id} />
                             </div>
-                            {started && !course?.isTemplate && (
+                            {!course?.isTemplate && course.sectionRole === "Owner" && (
                                 <>
                                     <PendingNotifications courseId={course.id} started={started} />
                                 </>
