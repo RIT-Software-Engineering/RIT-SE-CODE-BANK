@@ -3,6 +3,7 @@ import {Joyride, STATUS, EVENTS} from 'react-joyride';
 /** 
  * Steps for the tutorial and the order of each step, it will contain the target and content for each step
  * Target: the area of the page that will be highlighted during the tutorial
+ * placement: the position of the step box located in the tutorial, only body, input-output and have this property
  * Content: the text that will be displayed during the tutorial
  * */ 
 const steps = [
@@ -33,6 +34,7 @@ const steps = [
         placement: "left",
         title: "Input/Output",
     },
+    // will be making changes to tour feature. 
     { 
         target: '[data-tour="buttons"]',
         content: "These are buttons that allow you to assemble, run, step forward, step backward, and restart your assembly code.",
@@ -59,7 +61,6 @@ export default function Tutorial({ onClose, run }){
                 status === STATUS.FINISHED ||
                 status === STATUS.SKIPPED ||
                 type === EVENTS.TOUR_END
-
                 if (tourfinished) {
                     onClose()
                 }
