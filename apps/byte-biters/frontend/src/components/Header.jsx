@@ -26,10 +26,11 @@ export default function Header({code, setCode, onStartTutorial}) {
             </div>
             <div className="flex items-center gap-4">
                 {/* tutorial button on the top left of the external resources button*/}
-                <Button className="font-mono text-text-muted text-lg" onClick={onStartTutorial}> Tour </Button>
+                <Button className="font-mono text-text-muted text-lg" onClick={onStartTutorial}> Tour |</Button>
                 <div className="relative">
+                    {/* external resources button on the top right of the page, opens a dropdown */}
                     <Button data-tour="external-resources" className="font-mono text-text-muted text-lg" onClick={() => setResourcesOpen(!resourcesOpen)} aria-expanded={resourcesOpen}>
-                        External Resources
+                        Resources
                     </Button>
                     {resourcesOpen && <ExternalResources />}
                 </div>
