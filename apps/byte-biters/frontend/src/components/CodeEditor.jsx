@@ -1,7 +1,34 @@
 import Editor from "@monaco-editor/react"
+import { useEffect, useRef } from "react"
 
 //the code editor! uses monacco but with a custom language (monacco does not support pdp11)
-export default function CodeEditor({ code, setCode }) {
+export default function CodeEditor({ code, setCode, diagnostics = [], onCodeChange }) {
+  const editorRef = useRef(null)
+  const monacoRef = useRef(null)
+
+  useEffect(() => {
+    if (!editorRef.current || !monacoRef.current) {
+      return
+    }
+
+    const model = editorRef.current.getModel()
+    if (!model) {
+      return
+    }
+
+    monacoRef.current.editor.setModelMarkers(
+      model,
+      "assembler",
+      diagnostics.map((diagnostic) => ({
+        startLineNumber: diagnostic.lineNumber,
+        endLineNumber: diagnostic.lineNumber,
+        startColumn: 1,
+        endColumn: model.getLineMaxColumn(diagnostic.lineNumber),
+        message: diagnostic.message,
+        severity: monacoRef.current.MarkerSeverity.Error
+      }))
+    )
+  }, [diagnostics])
 
   //setting up the custom language settings  
   function handleEditorWillMount(monaco) {
@@ -24,7 +51,7 @@ export default function CodeEditor({ code, setCode }) {
           [/\.(word|byte|ascii|asciz|blkw|end)\b/i, "keyword.directive"],
 
           // Instructions
-          [/\b(MOV|MOVB|ADD|SUB|CMP|CMPB|CLR|INC|DEC|TST|BR|BNE|BEQ|BPL|BMI|BCC|BCS|BIC|JSR|RTS|JMP|HALT)\b/i, "keyword"],
+          [/\b(MOV|MOVB|ADD|SUB|CMP|CMPB|CLR|INC|DEC|TST|BR|BNE|BEQ|BPL|BMI|BCC|BCS|BIC|JSR|RTS|JMP|HALT|INPUT|OUTPUT)\b/i, "keyword"],
 
           // Registers
           [/\b(R[0-7]|sp|pc)\b/i, "variable.predefined"],
@@ -79,15 +106,22 @@ export default function CodeEditor({ code, setCode }) {
   }
 
   return (
-    <div className="flex flex-1 h-full">
+    <div data-tour="code-editor" className="flex flex-1 h-full">
       {/* monacco editor w/ custom language */}
       <Editor
         height="100%"
         language="pdp11"
         defaultValue="Write PDP11 code here..."
         value={code}
-        onChange={(value) => setCode(value || "")}
+        onChange={(value) => {
+          setCode(value || "")
+          onCodeChange()
+        }}
         beforeMount={handleEditorWillMount}
+        onMount={(editor, monaco) => {
+          editorRef.current = editor
+          monacoRef.current = monaco
+        }}
         theme="editor-main"
         options={{
           fontFamily: "monospace",

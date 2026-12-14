@@ -3,7 +3,7 @@ import Register from "./Register";
 //register panel component, holds all the registers including specical ones
 function RegisterPanel ({ registers, flags }) {
     return (
-        <div className="bg-main-secondary flex flex-col items-center justify-between py-4 gap-4">
+        <div data-tour="registers" className="bg-main-secondary flex flex-col items-center justify-between py-4 gap-4">
             {/* normal registers */}
             <div className="flex flex-row gap-8">
                 {registers.slice(0,6).map((reg, i) => (

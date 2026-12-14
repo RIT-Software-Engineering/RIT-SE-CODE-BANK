@@ -1,4 +1,4 @@
-import { useState, useRef } from "react"
+import { useState } from "react"
 import CodeEditor from "./components/CodeEditor"
 import Header from "./components/Header"
 import SidePanel from "./components/SidePanel"
@@ -7,10 +7,14 @@ import RegisterPanel from "./components/RegisterPanel"
 import ControlPanel from "./components/ControlPanel"
 import {Group, Panel} from "react-resizable-panels"
 import { backend } from "../../backend/backend"
+import Tutorial from "./components/Tutorial"
 
 export default function App() {
   const [cpuState, setCpuState] = useState(backend.getState())
   const [code, setCode] = useState(`Write your code here...`)
+  const [diagnostics, setDiagnostics] = useState([])
+  const [hasStarted, setHasStarted] = useState(false)
+  const [showTutorial, setShowTutorial] = useState(false)
 
   const [toast, setToast] = useState({
     show: false,
@@ -37,24 +41,35 @@ export default function App() {
   const canRun = cpuState?.isAssembled && !cpuState?.halted
   const canStepForward = cpuState?.isAssembled && !cpuState?.halted
   const canStepBackward = cpuState?.canBackStep
-  const canRestart = cpuState?.isAssembled || cpuState?.canBackStep
+  const canRestart = hasStarted
 
   // connects frontend to backend assemble function
   const onAssemble = () => {
-    const state = backend.loadAssembly(code)
-    setCpuState(state)
-    showToast("Assembly successful", "success")
+    try {
+      const state = backend.loadAssembly(code)
+      setCpuState(state)
+      setDiagnostics([])
+      setHasStarted(false)
+      showToast("Assembly successful", "success")
+    } catch (error) {
+      setDiagnostics(error.errors || [{
+        lineNumber: error.lineNumber || 1,
+        message: error.message
+      }])
+    }
   }
   // connects frontend to backend run function
   const onRun = () => {
     const state = backend.run()
     setCpuState(state)
+    setHasStarted(true)
     showToast("Running program...", "warning")
   }
   //connects frontend to backend forward step function
   const onStepForward = () => {
     const state = backend.step()
     setCpuState(state)
+    setHasStarted(true)
     showToast("Stepped forward", "warning")
   }
   //connects frontend to backend backward step function
@@ -67,14 +82,21 @@ export default function App() {
   const onRestart = () => {
     const state = backend.reset()
     setCpuState(state)
+    setHasStarted(false)
     showToast("Cleared program", "warning")
+  }
+
+  const onInput = (value) => {
+    const state = backend.setInput(value)
+    setCpuState(state)
   }
 
   return (
     // the main layout/format of the entire webpage
     <div className="h-screen w-screen bg-main-primary text-text-muted font-mono flex flex-col">
       {/* refer to Header Component */}
-      <Header code={code} setCode={setCode}></Header>
+      <Header code={code} setCode={setCode} onStartTutorial={() => setShowTutorial(true)}></Header>
+      <Tutorial run={showTutorial} onClose={() => setShowTutorial(false)} />
 
       {/* uses react resizeable panels, so the html tags are Group and Panel */}
       <Group>
@@ -84,7 +106,7 @@ export default function App() {
 
             <Panel minSize={100} className="relative">
               {/* refer to CodeEditor Component */}
-              <CodeEditor code={code} setCode={setCode} />
+              <CodeEditor code={code} setCode={setCode} diagnostics={diagnostics} onCodeChange={() => setDiagnostics([])} />
               <div
                 className={`
                   absolute bottom-3 left-1/2 -translate-x-1/2 z-20
@@ -136,7 +158,7 @@ export default function App() {
         <Panel className="flex flex-row flex-1 h-full" defaultSize={30} minSize={200}>
           <div className="bg-border-primary min-w-2"></div>
           {/* refer to SidePanel component */}
-          <SidePanel></SidePanel>
+          <SidePanel output={cpuState.output} waitingForInput={cpuState.waitingForInput} onInput={onInput}></SidePanel>
         </Panel>
 
       </Group>

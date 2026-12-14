@@ -62,7 +62,7 @@ export class Decode{
         return {
             type: givenType,
             linkReg: (instr >> 6) & 0b111,
-            dst: {Mode: (instr >> 3) & 0b111, REG: (instr) & 0b111}
+            dst: {mode: (instr >> 3) & 0b111, REG: (instr) & 0b111}
         };
     }
 
@@ -203,6 +203,16 @@ export class Decode{
         //Used for the reset Instrution
         else if(instr === 0o000005) {
             return {type: 'RESET' };
+        }
+
+        //Used for the input instruction
+        else if((instr & 0o007700) === 0o005400) {
+            return this.singleOpReturn(instr, 'INPUT');
+        }
+
+        //Used for the output instruction
+        else if((instr & 0o007700) === 0o005500) {
+            return this.singleOpReturn(instr, 'OUTPUT');
         }
     }
 }

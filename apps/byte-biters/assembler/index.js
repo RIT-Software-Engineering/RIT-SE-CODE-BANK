@@ -16,11 +16,20 @@ import { firstPass } from "./pass1.js";
 export function assemble(text) {
     const lines = preProcess(text);
     const ast = [];
+    const errors = [];
 
     for(let line of lines) {
-        const tokens = lexer(line);
-        const parsed = parseLine(tokens);
-        ast.push(parsed);
+        try {
+            const tokens = lexer(line.text);
+            const parsed = parseLine(tokens);
+            parsed.sourceLine = line.lineNumber;
+            ast.push(parsed);
+        } catch (error) {
+            errors.push({
+                lineNumber: line.lineNumber,
+                message: error.message
+            });
+        }
     }
     
     const {symbols, annotatedAst} = firstPass(ast);
@@ -29,9 +38,22 @@ export function assemble(text) {
     const words = [];
     let lc2 = 0o200;
     for(let data of annotatedAst) {
-        const encoded = encodeLine(data, symbols, lc2);
-        words.push(...encoded);
-        lc2 += data.size;
+        try {
+            const encoded = encodeLine(data, symbols, lc2);
+            words.push(...encoded);
+            lc2 += data.size;
+        } catch (error) {
+            errors.push({
+                lineNumber: data.sourceLine,
+                message: error.message
+            });
+        }
+    }
+
+    if(errors.length > 0) {
+        const assemblyError = new Error("Assembly failed");
+        assemblyError.errors = errors;
+        throw assemblyError;
     }
 
     return words;

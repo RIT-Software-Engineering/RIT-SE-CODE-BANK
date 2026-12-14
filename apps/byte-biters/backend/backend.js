@@ -28,6 +28,15 @@ export const backend = {
         cpu.step();
         return this.getState();
     },
+    /** 
+     * Sets the input for the CPU and returns the updated state.
+     * @param {string} value The input value
+     * @return {object} The updated state
+     */
+    setInput(value) {
+        cpu.setInput(value);
+        return this.getState();
+    },
 
     /**
      * Reverts the CPU to the previous state (if available) and returns the result.
@@ -42,6 +51,9 @@ export const backend = {
      */
     run() {
         while(!cpu.halted){
+                if (cpu.getWaitingForInput()) {
+                    break;
+                }
             cpu.step();
         }
         return this.getState();
@@ -65,7 +77,10 @@ export const backend = {
             memory: cpu.getMemory(),
             canBackStep: cpu.getPastState().length > 0,
             isAssembled: cpu.getAssembledState(),
-            halted: cpu.getHaltedState()
+            halted: cpu.getHaltedState(),
+            waitingForInput: cpu.getWaitingForInput(),
+            input: cpu.getInput(),
+            output: cpu.getOutput()
         }
     }
 }

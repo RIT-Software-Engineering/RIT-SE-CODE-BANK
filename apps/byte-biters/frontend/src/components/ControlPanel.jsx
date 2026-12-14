@@ -11,7 +11,7 @@ export default function ControlPanel({ onAssemble, onRun, onStepForward, onStepB
     return (
         // all the buttons in the control panel, all have same styling
         //functionality handled in App
-        <div className="bg-s h-full bg-main-secondary flex flex-row items-center justify-center gap-4 py-4">
+        <div data-tour="buttons" className="bg-s h-full bg-main-secondary flex flex-row items-center justify-center gap-4 py-4">
             <Button variant="primary" onClick={onAssemble} disabled={!canAssemble} className={getButtonClass(canAssemble)}>Assemble</Button>
             <Button variant="primary" onClick={onRun} disabled={!canRun} className={getButtonClass(canRun)}> Run </Button>
             <Button variant="primary" onClick={onStepBackward} disabled={!canStepBackward} className={getButtonClass(canStepBackward)}> Backstep </Button>
