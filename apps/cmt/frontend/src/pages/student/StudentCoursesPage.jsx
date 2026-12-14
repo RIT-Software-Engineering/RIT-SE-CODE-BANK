@@ -26,7 +26,7 @@ export default function StudentCoursesPage() {
                             aria-label={`View schedule for ${course.classId}, section ${course.section || "not specified"}`}>
                             <CalendarDays size={16} aria-hidden="true" />Schedule
                         </Link>
-                        <Link to={`/student/teams?courseId=${course.id}`} className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-2"
+                        <Link to={course.hasCommunity ? `/student/courses/${course.id}/team` : `/student/teams?courseId=${course.id}`} className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-2"
                             aria-label={`View teams for ${course.classId}, section ${course.section || "not specified"}`}>
                             <Users size={16} aria-hidden="true" />Teams
                         </Link>
