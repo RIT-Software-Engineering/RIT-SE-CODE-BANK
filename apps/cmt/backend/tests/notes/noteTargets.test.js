@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildTarget } from "../utils/noteTargets.js";
+import { buildTarget } from "../../utils/noteTargets.js";
 
 test("null input means remove the tie", async () => {
     assert.deepEqual(await buildTarget(1, null), {target: null});

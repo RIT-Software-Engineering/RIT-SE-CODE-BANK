@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isNoteAction, toNote } from "../utils/notes.js";
+import { isNoteAction, toNote } from "../../utils/notes.js";
 
 const child = (stateType, extra = {}, metadata = {}) => ({
     id: "state-1",
