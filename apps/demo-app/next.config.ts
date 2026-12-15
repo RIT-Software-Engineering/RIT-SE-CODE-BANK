@@ -4,7 +4,7 @@ import path from "node:path";
 
 const nextConfig: NextConfig = {
   /* config options here */
-  basePath: '',
+  basePath: '/demo',
   assetPrefix: '/',
   transpilePackages: [
     "@rit/teambuilding-components",
