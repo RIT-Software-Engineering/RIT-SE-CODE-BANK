@@ -1,132 +1,80 @@
 "use client";
 
-/**
- * ProjectAssessmentList
- * 
- * Displays a collection of project assessments along with an
- * Assign New Assessment action.
- * 
- * Sorts assessments by their start dates and displays their names
- * and date ranges.
- * 
- * Provides callbacks for selecting an assessment or initiating
- * a new assessment assignment. Application-specific navigation
- * is handled by their parent.
- */
+import { Add, AssignmentOutlined } from "@mui/icons-material";
 import {
-    Button,
-    Card,
-    CardActionArea,
-    CardContent,
-    Stack,
-    Typography,
+  Button,
+  Card,
+  CardActionArea,
+  CardContent,
+  Chip,
+  Stack,
+  Typography,
 } from "@mui/material";
-
 import type { Assessment } from "../types/assessment";
 
 export type ProjectAssessmentListProps = {
-    assessments: Assessment[];
-    onAssessmentSelect: (assessmentId: string) => void;
-    onAssign: () => void;
+  assessments: Assessment[];
+  onAssessmentSelect: (assessmentId: string) => void;
+  onAssign: () => void;
+  emptyMessage?: string;
+  assignLabel?: string;
+};
+
+const formatDate = (value: string) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 };
 
 export default function ProjectAssessmentList({
-    assessments,
-    onAssessmentSelect,
-    onAssign,
+  assessments,
+  onAssessmentSelect,
+  onAssign,
+  emptyMessage = "No assessments have been created for this project yet.",
+  assignLabel = "Create assessment",
 }: ProjectAssessmentListProps) {
-    const sortedAssessments = [...assessments].sort(
-        (a, b) =>
-            new Date(a.startDate).getTime() -
-            new Date(b.startDate).getTime()
-    );
+  const sortedAssessments = [...assessments].sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
 
-    return (
-        <section className="mb-8">
-            <h2 className="text-lg font-semibold mb-4">
-                Project Assessments
-            </h2>
+  return (
+    <section>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2} sx={{ mb: 2 }}>
+        <Typography variant="h6" component="h2">Assessments</Typography>
+        <Button variant="contained" size="small" startIcon={<Add />} onClick={onAssign}>{assignLabel}</Button>
+      </Stack>
 
-            <Stack spacing={2}>
-                {sortedAssessments.map((assessment) => (
-                    <Card
-                        key={assessment.id}
-                        variant="outlined"
-                        sx={{
-                            cursor: "pointer",
-                            "&:hover": { boxShadow: 3 },
-                        }}
-                    >
-                        <CardActionArea
-                            onClick={() =>
-                                onAssessmentSelect(assessment.id)
-                            }
-                        >
-                            <CardContent>
-                                <Typography variant="h6">
-                                    {assessment.name}
-                                </Typography>
-
-                                <Typography
-                                    variant="body2"
-                                    color="textPrimary"
-                                >
-                                    {new Date(
-                                        assessment.startDate
-                                    ).toLocaleDateString()}
-                                    {" – "}
-                                    {new Date(
-                                        assessment.dueDate
-                                    ).toLocaleDateString()}
-                                </Typography>
-                            </CardContent>
-                        </CardActionArea>
-                    </Card>
-                ))}
-
-                <hr />
-
-                <Card
-                    variant="outlined"
-                    sx={{
-                        borderStyle: "dashed",
-                    }}
-                >
-                    <CardContent
-                        sx={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                        }}
-                    >
-                        <div>
-                            <Typography
-                                variant="subtitle1"
-                                color="textPrimary"
-                            >
-                                Assign New Assessment
-                            </Typography>
-
-                            <Typography
-                                variant="body2"
-                                color="textPrimary"
-                            >
-                                Create and assign a new assessment to
-                                project peers.
-                            </Typography>
-                        </div>
-
-                        <Button
-                            variant="contained"
-                            color="primary"
-                            sx={{ ml: 2 }}
-                            onClick={onAssign}
-                        >
-                            Assign
-                        </Button>
-                    </CardContent>
-                </Card>
-            </Stack>
-        </section>
-    );
+      <Stack spacing={1.5}>
+        {sortedAssessments.length === 0 ? (
+          <Card variant="outlined">
+            <CardContent sx={{ py: 4, textAlign: "center" }}>
+              <AssignmentOutlined color="disabled" sx={{ fontSize: 34, mb: 1 }} />
+              <Typography color="text.secondary" variant="body2">{emptyMessage}</Typography>
+            </CardContent>
+          </Card>
+        ) : sortedAssessments.map((assessment) => {
+          const dueDate = new Date(assessment.dueDate);
+          if (!Number.isNaN(dueDate.getTime())) dueDate.setHours(23, 59, 59, 999);
+          const overdue = !Number.isNaN(dueDate.getTime()) && dueDate.getTime() < Date.now();
+          return (
+            <Card key={assessment.id} variant="outlined">
+              <CardActionArea onClick={() => onAssessmentSelect(assessment.id)}>
+                <CardContent sx={{ py: 2 }}>
+                  <Stack direction="row" alignItems="flex-start" justifyContent="space-between" spacing={2}>
+                    <Stack spacing={0.5}>
+                      <Typography fontWeight={700}>{assessment.name}</Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+                        {assessment.description}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {formatDate(assessment.startDate)} – {formatDate(assessment.dueDate)}
+                      </Typography>
+                    </Stack>
+                    <Chip size="small" label={overdue ? "Past due" : "View"} color={overdue ? "warning" : "default"} variant={overdue ? "filled" : "outlined"} />
+                  </Stack>
+                </CardContent>
+              </CardActionArea>
+            </Card>
+          );
+        })}
+      </Stack>
+    </section>
+  );
 }

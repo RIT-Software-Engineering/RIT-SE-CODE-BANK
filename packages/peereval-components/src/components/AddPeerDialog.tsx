@@ -1,82 +1,65 @@
 "use client";
 
-/**
- * AddPeerDialog
- * 
- * A reusable dialog for adding a peer to a project.
- * 
- * Displays an email input, validation errors, and Add/Cancel actions.
- * The parent component controls the input value and handles peer creation
- * through the supplied callbacks.
- * 
- * This component does not communicate directly with the backend.
- */
+import type { FormEvent } from "react";
 import {
-    Alert,
-    Button,
-    Dialog,
-    DialogTitle,
-    DialogContent,
-    DialogActions,
-    TextField,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  TextField,
 } from "@mui/material";
 
 export type AddPeerDialogProps = {
-    open: boolean;
-    email: string;
-    error: string;
-    onEmailChange: (email: string) => void;
-    onClose: () => void;
-    onSubmit: () => void;
+  open: boolean;
+  email: string;
+  error: string;
+  onEmailChange: (email: string) => void;
+  onClose: () => void;
+  onSubmit: () => void;
+  title?: string;
+  submitLabel?: string;
 };
 
 export default function AddPeerDialog({
-    open,
-    email,
-    error,
-    onEmailChange,
-    onClose,
-    onSubmit,
+  open,
+  email,
+  error,
+  onEmailChange,
+  onClose,
+  onSubmit,
+  title = "Add a project peer",
+  submitLabel = "Add peer",
 }: AddPeerDialogProps) {
-    return (
-        <Dialog open={open} onClose={onClose}>
-            <DialogTitle>Add Peer</DialogTitle>
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onSubmit();
+  };
 
-            <DialogContent>
-                <TextField
-                    autoFocus
-                    margin="dense"
-                    label="Peer Email"
-                    type="email"
-                    fullWidth
-                    variant="outlined"
-                    value={email}
-                    onChange={(event) =>
-                        onEmailChange(event.target.value)
-                    }
-                    required
-                />
-
-                {error && (
-                    <Alert severity="error" sx={{ mt: 2 }}>
-                        {error}
-                    </Alert>
-                )}
-            </DialogContent>
-
-            <DialogActions>
-                <Button onClick={onClose}>
-                    Cancel
-                </Button>
-
-                <Button
-                    onClick={onSubmit}
-                    variant="contained"
-                    color="primary"
-                >
-                    Add
-                </Button>
-            </DialogActions>
-        </Dialog>
-    );
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+      <form onSubmit={handleSubmit}>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            margin="dense"
+            label="Peer email address"
+            type="email"
+            fullWidth
+            value={email}
+            onChange={(event) => onEmailChange(event.target.value)}
+            required
+            error={Boolean(error)}
+            helperText={error || "Use the email address associated with the project member."}
+            inputProps={{ autoComplete: "email" }}
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={onClose} color="inherit">Cancel</Button>
+          <Button type="submit" variant="contained" disabled={!email.trim()}>{submitLabel}</Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
 }
