@@ -16,4 +16,7 @@ html, body, #root {
   border-radius: 6px;
 }
 
+.monaco-editor .glyph-margin-widgets .cgmr.current-instruction-glyph {
+  background: radial-gradient(circle, #22c55e 0 4px, transparent 4.5px);
+}
 
