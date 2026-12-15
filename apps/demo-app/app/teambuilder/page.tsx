@@ -10,7 +10,7 @@ export default function TeamBuilderDemoPage() {
 
     return (
         <div className="p-4">
-            <BackButton onClick={() => router.push("/")} />
+            <BackButton onClick={() => router.push("/demo")} />
             <h2 className="mb-4 text-xl font-semibold">
                 TeamBuilder Components
             </h2>
