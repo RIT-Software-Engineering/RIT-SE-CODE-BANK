@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { PrismaClient } from "../prisma/generated/client/index.js";
-import { approveReminder, cancelReminder, reminderStatuses, updateReminder } from "../utils/noteReminders.js";
+import { PrismaClient } from "../../prisma/generated/client/index.js";
+import { approveReminder, cancelReminder, reminderStatuses, updateReminder } from "../../utils/noteReminders.js";
 
 test("note reminders against the database", {skip: !process.argv.includes("--database")}, async t => {
     const prisma = new PrismaClient();

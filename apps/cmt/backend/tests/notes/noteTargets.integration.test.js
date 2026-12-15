@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { PrismaClient } from "../prisma/generated/client/index.js";
-import { buildTarget } from "../utils/noteTargets.js";
+import { PrismaClient } from "../../prisma/generated/client/index.js";
+import { buildTarget } from "../../utils/noteTargets.js";
 
 const NOT_FOUND = {error: "That item was not found in this course"};
 

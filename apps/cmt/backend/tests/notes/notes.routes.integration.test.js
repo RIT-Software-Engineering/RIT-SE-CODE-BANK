@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import express from "express";
-import { PrismaClient } from "../prisma/generated/client/index.js";
-import notesRouter from "../routes/notes.js";
+import { PrismaClient } from "../../prisma/generated/client/index.js";
+import notesRouter from "../../routes/notes.js";
 
 test("notes routes: validation and access", {skip: !process.argv.includes("--database")}, async t => {
     const prisma = new PrismaClient();

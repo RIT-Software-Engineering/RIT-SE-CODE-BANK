@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildReminderContext, dueToInstant, validateDueAt } from "../utils/noteReminders.js";
+import { buildReminderContext, dueToInstant, validateDueAt } from "../../utils/noteReminders.js";
 
 const iso = date => date.toISOString();
 
