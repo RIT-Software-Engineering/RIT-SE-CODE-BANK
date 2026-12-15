@@ -8,7 +8,6 @@ import { toPlainText } from './plainText.js';
 import { noticeFor } from './inAppNotices.js';
 
 const prisma = new PrismaClient();
-const DEFAULT_RECIPIENTS = ['student1@rit.edu', 'student2@rit.edu'];
 const SEND_BEFORE_START = ['note_reminder'];
 
 export function sendIf(started, event){
@@ -83,6 +82,25 @@ export async function deleteNotification(id){
     return result.count === 1;
 }
 
+// Returns the students enrolled in a course
+export async function getNotifRecipients(courseId){
+    const students = await prisma.tBEnrollment.findMany({
+        where: {courseId: Number(courseId)},
+        select: {email: true, studentProfile: {select: {email: true}}},
+        orderBy: {id: 'asc'}
+    });
+
+    const seen = new Set();
+    const recipients = [];
+    for (const row of students){
+        const email = (row.studentProfile?.email ?? row.email)?.trim().toLowerCase();
+        if (!email || seen.has(email)) continue;
+        seen.add(email);
+        recipients.push({email, uid: email.split('@')[0], role: 'student'});
+    }
+    return recipients;
+}
+
 // Returns the reminder date for a given holiday. Currently hardcoded to be 7 days before the holiday.
 export function getReminderDate(holiday){
     const reminder_date = new Date(holiday.date.getTime());
@@ -110,7 +128,7 @@ export async function scheduleHolidayReminders(course){
                 date: holiday.date.toISOString().split('T')[0],
                 endDate: holiday.endDate ? holiday.endDate.toISOString().split('T')[0] : null
             },
-            recipients: DEFAULT_RECIPIENTS, // TODO: replace with proper class list when we get students in the future
+            recipients: await getNotifRecipients(course.id),
             sendAt: getReminderDate(holiday)
         })
     }
@@ -161,7 +179,7 @@ export async function notifyOfHoliday(user, holiday, event, course, when=null){
         date: holiday.date.toISOString().split('T')[0],
         endDate: holiday.endDate ? holiday.endDate.toISOString().split('T')[0] : null  
     }
-    const recipients = DEFAULT_RECIPIENTS; // TODO: replace this with the professor's class list when we have that in place
+    const recipients = await getNotifRecipients(course.id);
 
     return await sendOrSchedule(user, course, {
         event, triggerId: holiday.id, context, recipients
@@ -177,7 +195,7 @@ export async function notifyOfCancellation(user, session, when=null){
         courseName: courseName,
         date: session.date ?? null
     }
-    const recipients = DEFAULT_RECIPIENTS; // TODO: replace this with a class list when we have students in the db
+    const recipients = await getNotifRecipients(session.course.id);
 
     return await sendOrSchedule(user, session.course, {
         event: 'class_cancelled', triggerId: session.id, context, recipients
@@ -196,7 +214,7 @@ export async function notifyOfMovedBlock(user, block, from, to, course, when=nul
         to: to.sessionNum,
         toDate: to.date,
     }
-    const recipients = DEFAULT_RECIPIENTS; // TODO: replace this with a class list when we have students in the db
+    const recipients = await getNotifRecipients(course.id);
 
     return await sendOrSchedule(user, course, {
         event: 'content_moved', triggerId: block.id, context, recipients
@@ -213,7 +231,7 @@ export async function notifyOfCourseStart(user, course){
     }
 
     return await sendOrSchedule(user, course, {
-        event: 'course_started', triggerId: course.id, context, recipients: DEFAULT_RECIPIENTS
+        event: 'course_started', triggerId: course.id, context, recipients: await getNotifRecipients(course.id)
     });
 }
 
@@ -233,7 +251,7 @@ export async function notifyOfMaterialChange(user, course, change, item){
     const itemId = typeof item.id === 'number' ? item.id : null;
 
     return await sendOrSchedule(user, course, {
-        event: 'material_changed', triggerId: itemId, context, recipients: DEFAULT_RECIPIENTS
+        event: 'material_changed', triggerId: itemId, context, recipients: await getNotifRecipients(course.id)
     });
 }
 
@@ -297,9 +315,7 @@ export async function claimNotification(notifId, from='SCHEDULED'){
 
 // Delivers a notification to a specific user for a given course
 export async function deliverNotification(notif, userId, course){
-    if (!Array.isArray(notif.recipients)){
-        notif.recipients = [notif.recipients];
-    }
+    const entries = notif.event === 'note_reminder' ? [].concat(notif.recipients ?? []) : await getNotifRecipients(course.id);
 
     await writeNotice(notif, userId, 'reminder');
     
@@ -314,7 +330,7 @@ export async function deliverNotification(notif, userId, course){
         return {...recipient, uid: recipient.uid ?? recipient.email?.split('@')[0] ?? userId, role: recipient.role ?? 'student'};
     }
 
-    for (const entry of notif.recipients){
+    for (const entry of entries){
         const recipient = toRecipient(entry, userId);
         const delivery = await prisma.notificationRecipient.upsert({
             where: {notificationId_userId: {notificationId: notif.id, userId: recipient.uid}},
@@ -360,7 +376,7 @@ export async function deliverNotification(notif, userId, course){
     const sent = count('SENT');
     const skipped = count('CANCELLED');
 
-    const status = failed > 0 ? 'FAILED' : 'SENT';
+    const status = failed > 0  || entries.length === 0 ? 'FAILED' : 'SENT';
 
     await prisma.notification.update({
         where: {id: notif.id}, data: {status: status}
