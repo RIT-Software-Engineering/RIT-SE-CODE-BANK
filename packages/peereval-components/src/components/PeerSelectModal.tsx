@@ -1,289 +1,188 @@
 "use client";
 
-/**
- * PeerSelectModal
- * 
- * A reusable modal for selecting project peers.
- * 
- * Supports selecting peers as a single group or splitting selections
- * into separate responder and receiver groups.
- * 
- * Includes Select All, Deselect All, individual peer selection,
- * and Done controls.
- * 
- * Selection state is controlled by the parent through props and 
- * callback functions.
- */
 import {
-    Box,
-    Button,
-    Typography,
+  Box,
+  Button,
+  Checkbox,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControlLabel,
+  Stack,
+  Typography,
 } from "@mui/material";
-
 import type { UserProfile } from "../types/userProfile";
 
 export type PeerSelectModalProps = {
-    isOpen: boolean;
-    onClose: () => void;
-    peers: UserProfile[];
-    selected: UserProfile[];
-    setSelected: (peers: UserProfile[]) => void;
-    splitPeers: boolean;
-    setSplitPeers: (split: boolean) => void;
-    responders: UserProfile[];
-    setResponders: (peers: UserProfile[]) => void;
-    receivers: UserProfile[];
-    setReceivers: (peers: UserProfile[]) => void;
+  isOpen: boolean;
+  onClose: () => void;
+  peers: UserProfile[];
+  selected: UserProfile[];
+  setSelected: (peers: UserProfile[]) => void;
+  splitPeers: boolean;
+  setSplitPeers: (split: boolean) => void;
+  responders: UserProfile[];
+  setResponders: (peers: UserProfile[]) => void;
+  receivers: UserProfile[];
+  setReceivers: (peers: UserProfile[]) => void;
+  onConfirm?: () => void;
+  confirmLabel?: string;
 };
 
+const includesId = (list: UserProfile[], id: string) => list.some((peer) => peer.id === id);
+const uniqueById = (list: UserProfile[]) => Array.from(new Map(list.map((peer) => [peer.id, peer])).values());
+
 export default function PeerSelectModal({
-    isOpen,
-    onClose,
-    peers,
-    selected,
-    setSelected,
-    splitPeers,
-    setSplitPeers,
-    responders,
-    setResponders,
-    receivers,
-    setReceivers,
+  isOpen,
+  onClose,
+  peers,
+  selected,
+  setSelected,
+  splitPeers,
+  setSplitPeers,
+  responders,
+  setResponders,
+  receivers,
+  setReceivers,
+  onConfirm,
+  confirmLabel = "Use selected peers",
 }: PeerSelectModalProps) {
-    if (!isOpen) return null;
+  const handleModeChange = (nextSplit: boolean) => {
+    if (nextSplit && !splitPeers) {
+      setResponders(uniqueById([...responders, ...selected]));
+      setReceivers(uniqueById([...receivers, ...selected]));
+    } else if (!nextSplit && splitPeers) {
+      setSelected(uniqueById([...selected, ...responders, ...receivers]));
+    }
+    setSplitPeers(nextSplit);
+  };
 
-    const handleSelectAll = () => {
-        if (splitPeers) {
-            setResponders(peers);
-            setReceivers(peers);
-        } else {
-            setSelected(peers);
-        }
-    };
+  const toggle = (
+    person: UserProfile,
+    group: "all" | "responders" | "receivers",
+  ) => {
+    const current = group === "all" ? selected : group === "responders" ? responders : receivers;
+    const next = includesId(current, person.id)
+      ? current.filter((peer) => peer.id !== person.id)
+      : [...current, person];
 
-    const handleDeselectAll = () => {
-        if (splitPeers) {
-            setResponders([]);
-            setReceivers([]);
-        } else {
-            setSelected([]);
-        }
-    };
+    if (group === "all") setSelected(next);
+    if (group === "responders") setResponders(next);
+    if (group === "receivers") setReceivers(next);
+  };
 
-    const togglePeer = (
-        peer: UserProfile,
-        group: "all" | "responders" | "receivers"
-    ) => {
-        if (splitPeers) {
-            if (group === "responders") {
-                setResponders(
-                    responders.includes(peer)
-                        ? responders.filter((p) => p !== peer)
-                        : [...responders, peer]
-                );
-            } else if (group === "receivers") {
-                setReceivers(
-                    receivers.includes(peer)
-                        ? receivers.filter((p) => p !== peer)
-                        : [...receivers, peer]
-                );
-            }
-        } else {
-            setSelected(
-                selected.includes(peer)
-                    ? selected.filter((p) => p !== peer)
-                    : [...selected, peer]
-            );
-        }
-    };
+  const selectAll = () => {
+    if (splitPeers) {
+      setResponders([...peers]);
+      setReceivers([...peers]);
+    } else {
+      setSelected([...peers]);
+    }
+  };
 
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm">
-            <div className="rounded-lg shadow-lg p-6 w-full max-w-lg relative bg-white dark:bg-zinc-900">
-                <Button
-                    onClick={onClose}
-                    sx={{
-                        position: "absolute",
-                        top: 16,
-                        right: 24,
-                        minWidth: 0,
-                        color: "grey.600",
-                        fontSize: 24,
-                    }}
-                >
-                    ×
-                </Button>
+  const clearAll = () => {
+    if (splitPeers) {
+      setResponders([]);
+      setReceivers([]);
+    } else {
+      setSelected([]);
+    }
+  };
 
-                <Typography variant="h5" fontWeight="bold" mb={3}>
-                    Select Peers
-                </Typography>
+  const responderCount = splitPeers ? responders.length : selected.length;
+  const receiverCount = splitPeers ? receivers.length : selected.length;
 
-                <Box mb={4} display="flex" alignItems="center" gap={2}>
-                    <Box display="flex" alignItems="center">
-                        <input
-                            type="checkbox"
-                            checked={splitPeers}
-                            onChange={(e) => setSplitPeers(e.target.checked)}
-                            style={{ marginRight: 8 }}
-                            id="split-peers-checkbox"
-                        />
-                        <label htmlFor="split-peers-checkbox">
-                            Split into responders and receivers
-                        </label>
-                    </Box>
-                </Box>
+  return (
+    <Dialog open={isOpen} onClose={onClose} fullWidth maxWidth="md">
+      <DialogTitle>Select assessment participants</DialogTitle>
+      <DialogContent dividers>
+        <Stack spacing={2}>
+          <Typography color="text.secondary" variant="body2">
+            Choose who will complete evaluations and who will receive feedback. A person will not be assigned to evaluate themselves.
+          </Typography>
+          <FormControlLabel
+            control={<Checkbox checked={splitPeers} onChange={(event) => handleModeChange(event.target.checked)} />}
+            label="Choose responders and receivers separately"
+          />
+          <Stack direction="row" spacing={1}>
+            <Button size="small" variant="outlined" onClick={selectAll} disabled={peers.length === 0}>Select all</Button>
+            <Button size="small" variant="text" onClick={clearAll} disabled={peers.length === 0}>Clear selection</Button>
+          </Stack>
 
-                <Box mb={4} display="flex" gap={2}>
-                    <Button
-                        variant="outlined"
-                        color="primary"
-                        onClick={handleSelectAll}
-                        type="button"
-                    >
-                        Select All
-                    </Button>
-                    <Button
-                        variant="outlined"
-                        color="primary"
-                        onClick={handleDeselectAll}
-                        type="button"
-                    >
-                        Deselect All
-                    </Button>
-                </Box>
+          {peers.length === 0 ? (
+            <Typography color="text.secondary">Add at least two peers to the project before assigning an assessment.</Typography>
+          ) : splitPeers ? (
+            <Box display="grid" gridTemplateColumns={{ xs: "1fr", sm: "1fr 1fr" }} gap={3}>
+              <SelectionColumn
+                title="Responders"
+                description="People who will write evaluations."
+                people={peers}
+                selected={responders}
+                onToggle={(person) => toggle(person, "responders")}
+              />
+              <SelectionColumn
+                title="Receivers"
+                description="People who will receive evaluations."
+                people={peers}
+                selected={receivers}
+                onToggle={(person) => toggle(person, "receivers")}
+              />
+            </Box>
+          ) : (
+            <SelectionColumn
+              title="Participants"
+              description="Each selected participant will evaluate the other selected participants."
+              people={peers}
+              selected={selected}
+              onToggle={(person) => toggle(person, "all")}
+            />
+          )}
+          <Typography variant="caption" color="text.secondary">
+            {responderCount} responder{responderCount === 1 ? "" : "s"} · {receiverCount} receiver{receiverCount === 1 ? "" : "s"}
+          </Typography>
+        </Stack>
+      </DialogContent>
+      <DialogActions sx={{ px: 3, py: 2 }}>
+        <Button onClick={onClose} color="inherit">Cancel</Button>
+        <Button
+          variant="contained"
+          onClick={onConfirm ?? onClose}
+          disabled={peers.length < 2 || responderCount === 0 || receiverCount === 0}
+        >
+          {confirmLabel}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
 
-                {splitPeers ? (
-                    <Box display="flex" gap={6}>
-                        <Box flex={1}>
-                            <Typography
-                                variant="subtitle1"
-                                fontWeight="bold"
-                                mb={2}
-                            >
-                                Responders
-                            </Typography>
-
-                            <Box display="flex" flexWrap="wrap" gap={2}>
-                                {peers.map((peer) => (
-                                    <Button
-                                        key={peer.id}
-                                        variant={
-                                            responders.includes(peer)
-                                                ? "contained"
-                                                : "outlined"
-                                        }
-                                        color={
-                                            responders.includes(peer)
-                                                ? "primary"
-                                                : "inherit"
-                                        }
-                                        onClick={() =>
-                                            togglePeer(peer, "responders")
-                                        }
-                                        sx={{
-                                            borderRadius: 2,
-                                            minWidth: 0,
-                                            px: 2,
-                                            py: 1,
-                                            textTransform: "none",
-                                        }}
-                                    >
-                                        {peer.name}
-                                    </Button>
-                                ))}
-                            </Box>
-                        </Box>
-
-                        <Box flex={1}>
-                            <Typography
-                                variant="subtitle1"
-                                fontWeight="bold"
-                                mb={2}
-                            >
-                                Receivers
-                            </Typography>
-
-                            <Box display="flex" flexWrap="wrap" gap={2}>
-                                {peers.map((peer) => (
-                                    <Button
-                                        key={peer.id}
-                                        variant={
-                                            receivers.includes(peer)
-                                                ? "contained"
-                                                : "outlined"
-                                        }
-                                        color={
-                                            receivers.includes(peer)
-                                                ? "primary"
-                                                : "inherit"
-                                        }
-                                        onClick={() =>
-                                            togglePeer(peer, "receivers")
-                                        }
-                                        sx={{
-                                            borderRadius: 2,
-                                            minWidth: 0,
-                                            px: 2,
-                                            py: 1,
-                                            textTransform: "none",
-                                        }}
-                                    >
-                                        {peer.name}
-                                    </Button>
-                                ))}
-                            </Box>
-                        </Box>
-                    </Box>
-                ) : (
-                    <Box>
-                        <Typography
-                            variant="subtitle1"
-                            fontWeight="bold"
-                            mb={2}
-                        >
-                            Peers
-                        </Typography>
-
-                        <Box display="flex" flexWrap="wrap" gap={2}>
-                            {peers.map((peer) => (
-                                <Button
-                                    key={peer.id}
-                                    variant={
-                                        selected.includes(peer)
-                                            ? "contained"
-                                            : "outlined"
-                                    }
-                                    color={
-                                        selected.includes(peer)
-                                            ? "primary"
-                                            : "inherit"
-                                    }
-                                    onClick={() => togglePeer(peer, "all")}
-                                    sx={{
-                                        borderRadius: 2,
-                                        minWidth: 0,
-                                        px: 2,
-                                        py: 1,
-                                        textTransform: "none",
-                                    }}
-                                >
-                                    {peer.name}
-                                </Button>
-                            ))}
-                        </Box>
-                    </Box>
-                )}
-
-                <Box mt={6} display="flex" justifyContent="flex-end">
-                    <Button
-                        variant="contained"
-                        color="primary"
-                        onClick={onClose}
-                        type="button"
-                    >
-                        Done
-                    </Button>
-                </Box>
-            </div>
-        </div>
-    );
+function SelectionColumn({
+  title,
+  description,
+  people,
+  selected,
+  onToggle,
+}: {
+  title: string;
+  description: string;
+  people: UserProfile[];
+  selected: UserProfile[];
+  onToggle: (person: UserProfile) => void;
+}) {
+  return (
+    <Box border={1} borderColor="divider" borderRadius={2} p={2}>
+      <Typography fontWeight={700}>{title}</Typography>
+      <Typography variant="caption" color="text.secondary">{description}</Typography>
+      <Stack mt={1}>
+        {people.map((person) => (
+          <FormControlLabel
+            key={person.id}
+            control={<Checkbox checked={includesId(selected, person.id)} onChange={() => onToggle(person)} />}
+            label={<Box><Typography variant="body2">{person.name}</Typography><Typography variant="caption" color="text.secondary">{person.email}</Typography></Box>}
+          />
+        ))}
+      </Stack>
+    </Box>
+  );
 }

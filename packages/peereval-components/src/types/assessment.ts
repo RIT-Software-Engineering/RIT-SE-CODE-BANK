@@ -1,78 +1,68 @@
-/**
- * Shared Assessment Types
- * 
- * Defines the TypeScript data structure used by PeerEval's reusable
- * assessment components.
- * 
- * Includes assessment definitions, feedback forms, inquiry types,
- * rubric configuration, and peer assessment response structures.
- * 
- * These types allow applications to consume the components using
- * consistent data structures without importing PeerEval's backend.
- */
+/** Shared data contracts used by PeerEval UI components and consuming applications. */
 export type Assessment = {
-    id: string;
-    projectId: string;
-    name: string;
-    description: string;
-    startDate: string;
-    dueDate: string;
-    feedbackForm: FeedbackForm;
+  id: string;
+  projectId: string;
+  name: string;
+  description: string;
+  startDate: string;
+  dueDate: string;
+  feedbackForm: FeedbackForm;
 };
 
 export type FeedbackForm = {
-    id: string;
-    name: string;
-    inquiries: Inquiry[];
+  id: string;
+  name: string;
+  inquiries: Inquiry[];
 };
 
 export type BaseInquiry = {
-    id: string;
-    question: string;
+  id: string;
+  question: string;
 };
 
-// Identifies the supported types of feedback questions.
 export enum InquiryType {
-    FREE_RESPONSE = "FREE_RESPONSE",
-    RATING = "RATING",
-    RUBRIC = "RUBRIC",
+  FREE_RESPONSE = "FREE_RESPONSE",
+  RATING = "RATING",
+  RUBRIC = "RUBRIC",
 }
 
 export type FreeResponseInquiry = BaseInquiry & {
-    type: InquiryType.FREE_RESPONSE;
+  type: InquiryType.FREE_RESPONSE;
 };
 
 export type RatingInquiry = BaseInquiry & {
-    type: InquiryType.RATING;
-    scale: number;
-    labels: string;
+  type: InquiryType.RATING;
+  scale: number;
+  /** Two labels separated by a semicolon: low-end;high-end. */
+  labels: string;
 };
 
 export type RubricInquiry = BaseInquiry & {
-    type: InquiryType.RUBRIC;
-    options: string;
-    rows: RubricRow[];
+  /** Options separated by semicolons. */
+  options: string;
+  type: InquiryType.RUBRIC;
+  rows: RubricRow[];
 };
 
 export type RubricRow = {
-    label: string;
+  label: string;
 };
 
 export type Inquiry = FreeResponseInquiry | RatingInquiry | RubricInquiry;
 
 export type PeerFormResponse = {
-    id: string;
-    assessmentId: string;
-    responderId: string;
-    respondeeId: string;
-    responses: PeerInquiryResponse[];
-    submittedAt: string | null;
-    releasedAt: string | null;
+  id: string;
+  assessmentId: string;
+  responderId: string;
+  respondeeId: string;
+  responses: PeerInquiryResponse[];
+  submittedAt: string | null;
+  releasedAt: string | null;
 };
 
 export type PeerInquiryResponse = {
-    id: string;
-    answer: string;
-    formResponseId: string;
-    inquiryId: string;
+  id: string;
+  answer: string;
+  formResponseId: string;
+  inquiryId: string;
 };
