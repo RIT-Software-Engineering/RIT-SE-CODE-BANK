@@ -18,7 +18,7 @@ export const initialDemoActivities: DemoActivity[] = [
     projectName,
     title: "Feedback released",
     description: `${demoPeople.overseer.name} released ${demoPeople.owen.name}'s feedback to ${demoPeople.isaac.name}.`,
-    occurredAt: minutesAgo(22),
+    occurredAt: "2026-12-15T16:45:00.000Z",
   },
   {
     id: "demo-activity-response-submitted",
@@ -27,7 +27,7 @@ export const initialDemoActivities: DemoActivity[] = [
     projectName,
     title: "Peer evaluation submitted",
     description: `${demoPeople.isaac.name} submitted a sprint review for ${demoPeople.owen.name}.`,
-    occurredAt: minutesAgo(120),
+    occurredAt: "2026-12-15T15:00:00.000Z",
   },
   {
     id: "demo-activity-handoff-assigned",
@@ -36,7 +36,7 @@ export const initialDemoActivities: DemoActivity[] = [
     projectName,
     title: "Integration check-in assigned",
     description: "The Cross-App Integration and Handoff Check-in was assigned to the project peers.",
-    occurredAt: minutesAgo(1560),
+    occurredAt: "2026-12-14T15:00:00.000Z",
   },
   {
     id: "demo-activity-sprint-assigned",
@@ -45,7 +45,7 @@ export const initialDemoActivities: DemoActivity[] = [
     projectName,
     title: "Sprint review assigned",
     description: "The COMPs Reusable Components – Sprint Review was assigned to Owen and Isaac.",
-    occurredAt: minutesAgo(4320),
+    occurredAt: "2026-12-12T15:00:00.000Z",
   },
   {
     id: "demo-activity-project-roster",
@@ -54,7 +54,7 @@ export const initialDemoActivities: DemoActivity[] = [
     projectName,
     title: "SCOOP project roster created",
     description: `${demoPeople.owen.name} and ${demoPeople.isaac.name} were added to ${demoPeople.overseer.name}'s project workspace.`,
-    occurredAt: minutesAgo(7200),
+    occurredAt: "2026-12-10T15:00:00.000Z",
   },
 ];
 

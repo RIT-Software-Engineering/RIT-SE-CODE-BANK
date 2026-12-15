@@ -4,14 +4,10 @@ import {
 } from "@rit/peereval-components";
 import type { DemoProject, DemoAssessment, DemoAssignment } from "./types";
 
-// Fixed reference date keeps the initial demo data deterministic
-// during Next.js server prerendering.
-const DEMO_SEED_REFERENCE = Date.UTC(2026, 11, 15, 12, 0, 0);
-
 const day = (offset: number): string => {
-  return new Date(
-    DEMO_SEED_REFERENCE + offset * 24 * 60 * 60 * 1000
-  ).toISOString();
+  const date = new Date("2026-12-15T12:00:00.000Z");
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString();
 };
 
 /**
