@@ -1,6 +1,6 @@
 import express from 'express';
 import { accessError, authorizeSection, requireIdentity } from '../utils/sectionPermissions.js';
-import { toTeamBuildingUser, findByUsername, teamBuildingFetch } from '../utils/teamBuilding.js';
+import { toTeamBuildingUser, findByUsername, teamBuildingFetch, findOrCreateUser, pushStudentsToCommunity } from '../utils/teamBuilding.js';
 
 const router = express.Router();
 
@@ -21,22 +21,7 @@ router.post("/sync", async (req, res) => {
     requireIdentity(req.user);
     const wantedUser = toTeamBuildingUser(req.user);
 
-    let user = await findByUsername(wantedUser);
-    let created = false;
-
-    if (!user) {
-        const create = await teamBuildingFetch("POST", "/create-user", wantedUser);
-        if (create.status === 201) {
-            created = true;
-            user = create.data.user;
-        } else if (create.status === 409) {
-            user = await findByUsername(wantedUser);
-            if (!user)
-                throw accessError("That username or email already exists in Team Builder, but no user was found by that username.", 409);
-        } else {
-            throw accessError("Team Builder could not create the user", 502);
-        }
-    }
+    const {user, created} = await findOrCreateUser(wantedUser);
 
     assertRoleFits(user, wantedUser);
     return res.status(created ? 201 : 200).json({ username: user.username, role: user.role, created });
@@ -78,7 +63,8 @@ router.put("/course/:courseId/community", authorizeSection(null, "manageTeams", 
         }
         throw error;
     }
-    res.json({communityId});
+    const teamBuilder = await pushStudentsToCommunity(req.prisma, req.sectionAccess.course.id);
+    res.json({communityId, teamBuilder});
 });
 
 export default router;

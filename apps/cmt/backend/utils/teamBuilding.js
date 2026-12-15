@@ -47,6 +47,61 @@ export async function findByUsername(wanted) {
     throw accessError("Team Builder lookup failed", 502);
 }
 
+// Returns the Team Builder account for this person, creating it if needed.
+export async function findOrCreateUser(wanted) {
+    const existing = await findByUsername(wanted);
+    if (existing) return {user: existing, created: false};
+
+    const create = await teamBuildingFetch("POST", "/create-user", wanted);
+    if (create.status === 201) return {user: create.data.user, created: true};
+    if (create.status !== 409) throw accessError("Team Builder could not create the user", 502);
+
+    const user = await findByUsername(wanted);
+    if (!user) throw accessError("That username or email already exists in Team Builder, but no user was found by that username.", 409);
+    return {user, created: false};
+}
+
+// Adds a section's enrolled students to its linked community.
+export async function pushStudentsToCommunity(prisma, courseId) {
+    try {
+        const course = await prisma.course.findUnique({
+            where: {id: courseId}, select: {communityId: true, communityManagerId: true}
+        });
+        if (!course?.communityId) return null;
+
+        const students = await prisma.tBEnrollment.findMany({
+            where: {courseId}, select: {email: true, firstName: true, lastName: true}
+        });
+        const result = await teamBuildingFetch("GET", `/communities?managerId=${course.communityManagerId}`);
+        if (!result.ok) throw accessError("Team Builder lookup failed", 502);
+        
+        const community = result.data.communities.find(item => item.id === course.communityId);
+        if (!community) throw accessError("The linked community no longer exists", 404);
+        
+        const memberIds = new Set((community.users ?? []).map(user => user.id));
+
+        let added = 0, failed = 0;
+        for (const student of students) {
+            try {
+                const name = [student.firstName, student.lastName].filter(Boolean).join(" ");
+                const {user} = await findOrCreateUser(toTeamBuildingUser({email: student.email, name}));
+                if (memberIds.has(user.id)) continue;
+
+                const add = await teamBuildingFetch("POST", `/community/${course.communityId}/add-user`, {userId: user.id});
+                if (add.ok) added++;
+                else failed++;
+            } catch (error) {
+                failed++;
+                console.error("Team Builder push failed for one student:", error.status || "unexpected error");
+            }
+        }
+        return {added, failed};
+    } catch (error) {
+        console.error("Team Builder push failed:", error.status || "unexpected error");
+        return {error: true};
+    }
+}
+
 function getTeamActionStates(community){
     const members = community?.users ?? [];
     const teams = community?.teams ?? [];

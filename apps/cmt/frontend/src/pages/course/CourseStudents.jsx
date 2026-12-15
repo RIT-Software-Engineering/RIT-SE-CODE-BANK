@@ -37,9 +37,12 @@ export default function CourseStudents({course}) {
             body.append("file", file);
 
             const result = await CMTFormFetch("POST", `/team-builder/courses/${course.id}/roster`, body);
+            const push = result.teamBuilder;
+            const pushNote = !push ? ""
+                : push.error ? " Could not add students to Team Builder."
+                : ` ${push.added} added to Team Builder.` + (push.failed ? ` ${push.failed} could not be added.` : "");
             setMessage(`Roster uploaded successfully. ${result.count} students enrolled.` +
-                (result.skipped ? ` ${result.skipped} non-student row${result.skipped === 1 ? "" : "s"} skipped.` : ""));
-
+                (result.skipped ? ` ${result.skipped} non-student row${result.skipped === 1 ? "" : "s"} skipped.` : "") + pushNote);
             setFile(null);
             if (fileInput.current){
                 fileInput.current.value = "";
