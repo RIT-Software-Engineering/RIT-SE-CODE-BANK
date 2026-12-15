@@ -5,6 +5,9 @@ import path from "node:path";
 const nextConfig: NextConfig = {
   /* config options here */
   basePath: '/demo',
+  allowedDevOrigins: [
+        "apps-staging.se.rit.edu",
+    ],
   transpilePackages: [
     "@rit/teambuilding-components",
     "@rit/peereval-components",
