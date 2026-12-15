@@ -81,8 +81,8 @@ export default function PeerEvalDemoPage() {
   const [scheduleError, setScheduleError] = useState("");
   const [assessmentName, setAssessmentName] = useState("");
   const [assessmentDescription, setAssessmentDescription] = useState("");
-  const [assessmentStartDate, setAssessmentStartDate] = useState(dateInputFromOffset(0));
-  const [assessmentDueDate, setAssessmentDueDate] = useState(dateInputFromOffset(14));
+  const [assessmentStartDate, setAssessmentStartDate] = useState("");
+  const [assessmentDueDate, setAssessmentDueDate] = useState("");
   const [peerSelectOpen, setPeerSelectOpen] = useState(false);
   const [pendingForm, setPendingForm] = useState<FeedbackForm | null>(null);
   const [selectedPeers, setSelectedPeers] = useState<UserProfile[]>([]);

@@ -4,6 +4,12 @@ import { demoPeople } from "./demoData";
 const projectId = "demo-project-scoop-comps";
 const projectName = "SCOOP Team 1 – COMPs Reusable Components";
 
+// Fixed reference time for deterministic seeded activity.
+const DEMO_ACTIVITY_REFERENCE = Date.UTC(2026, 11, 15, 15, 0, 0);
+
+const minutesAgo = (minutes: number): string =>
+  new Date(DEMO_ACTIVITY_REFERENCE - minutes * 60 * 1000).toISOString();
+
 export const initialDemoActivities: DemoActivity[] = [
   {
     id: "demo-activity-feedback-released",
@@ -12,7 +18,7 @@ export const initialDemoActivities: DemoActivity[] = [
     projectName,
     title: "Feedback released",
     description: `${demoPeople.overseer.name} released ${demoPeople.owen.name}'s feedback to ${demoPeople.isaac.name}.`,
-    occurredAt: new Date(Date.now() - 22 * 60 * 1000).toISOString(),
+    occurredAt: minutesAgo(22),
   },
   {
     id: "demo-activity-response-submitted",
@@ -21,7 +27,7 @@ export const initialDemoActivities: DemoActivity[] = [
     projectName,
     title: "Peer evaluation submitted",
     description: `${demoPeople.isaac.name} submitted a sprint review for ${demoPeople.owen.name}.`,
-    occurredAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    occurredAt: minutesAgo(120),
   },
   {
     id: "demo-activity-handoff-assigned",
@@ -30,7 +36,7 @@ export const initialDemoActivities: DemoActivity[] = [
     projectName,
     title: "Integration check-in assigned",
     description: "The Cross-App Integration and Handoff Check-in was assigned to the project peers.",
-    occurredAt: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
+    occurredAt: minutesAgo(1560),
   },
   {
     id: "demo-activity-sprint-assigned",
@@ -39,7 +45,7 @@ export const initialDemoActivities: DemoActivity[] = [
     projectName,
     title: "Sprint review assigned",
     description: "The COMPs Reusable Components – Sprint Review was assigned to Owen and Isaac.",
-    occurredAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
+    occurredAt: minutesAgo(4320),
   },
   {
     id: "demo-activity-project-roster",
@@ -48,7 +54,7 @@ export const initialDemoActivities: DemoActivity[] = [
     projectName,
     title: "SCOOP project roster created",
     description: `${demoPeople.owen.name} and ${demoPeople.isaac.name} were added to ${demoPeople.overseer.name}'s project workspace.`,
-    occurredAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+    occurredAt: minutesAgo(7200),
   },
 ];
 
