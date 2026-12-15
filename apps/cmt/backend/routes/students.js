@@ -20,10 +20,11 @@ export default function makeStudentRouter(prisma) {
         const enrollments = await prisma.tBEnrollment.findMany({
             where: {studentProfileId: req.studentProfile.id, course: {active: true, isTemplate: false}},
             select: {id: true, course: {select: {
-                id: true, name: true, classId: true, section: true, season: true, year: true, offeringId: true
+                id: true, name: true, classId: true, section: true, season: true, year: true, offeringId: true, communityId: true
             }}}, orderBy: {id: "asc"}
         });
-        res.json({enrollments});
+        res.json({enrollments: enrollments.map(({id, course: {communityId, ...course}}) =>
+            ({id, course: {...course, hasCommunity: communityId !== null}}))});
     });
 
     // Schedule for one of the student's own active enrollments. Unenrolled, inactive and
@@ -32,7 +33,7 @@ export default function makeStudentRouter(prisma) {
         const courseId = Number(req.params.courseId);
         const enrollment = Number.isInteger(courseId) && courseId > 0 && await prisma.tBEnrollment.findFirst({
             where: {studentProfileId: req.studentProfile.id, courseId, course: {active: true, isTemplate: false}},
-            select: {course: {select: {id: true, name: true, classId: true, section: true, season: true, year: true, days: true, startDate: true}}}
+            select: {course: {select: {id: true, name: true, classId: true, section: true, season: true, year: true, days: true, startDate: true, communityId: true}}}
         });
         if (!enrollment) throw studentError("Course not found", 404);
         const sessions = await prisma.session.findMany({
@@ -42,7 +43,8 @@ export default function makeStudentRouter(prisma) {
                 material: {where: {active: true, type: {not: "Personal Notes"}},
                     select: {id: true, blockId: true, type: true, label: true, body: true}}}
         });
-        res.json({course: enrollment.course, sessions});
+        const {communityId, ...course} = enrollment.course;
+        res.json({course: {...course, hasCommunity: communityId !== null}, sessions});
     });
 
     router.get("/me/teams", async (req, res) => {

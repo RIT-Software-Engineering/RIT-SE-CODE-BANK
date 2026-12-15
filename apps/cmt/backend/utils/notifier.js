@@ -44,7 +44,7 @@ export async function addNotification(courseId, details){
  */
 export async function updateNotification(id, changed_details){
     await prisma.notification.updateMany({
-        where: {id, status: 'SCHEDULED'},
+        where: {id, status: {in: ['SCHEDULED', 'FAILED']}},
         data: {
             context: changed_details.context,
             note: changed_details.note,
