@@ -351,7 +351,7 @@ export default function PeerEvalDemoPage() {
       </Box>
 
       <Box component="main" sx={{ width: "100%", maxWidth: 1240, mx: "auto", px: { xs: 2, md: 4 }, py: 4, flex: 1 }}>
-        <BackButton onClick={() => activeProject ? returnToProjects() : router.push("/demo")} label={activeProject ? "All projects" : "Back to demo home"} />
+        <BackButton onClick={() => activeProject ? returnToProjects() : router.push("/")} label={activeProject ? "All projects" : "Back to demo home"} />
 
         {!noticeDismissed && demo.notice && (
           <Alert severity="info" onClose={() => setNoticeDismissed(true)} sx={{ mb: 3, alignItems: "center" }}>

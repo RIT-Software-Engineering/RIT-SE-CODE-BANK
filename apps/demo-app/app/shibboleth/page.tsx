@@ -23,7 +23,7 @@ export default function ShibbolethDemoPage() {
 
     return (
         <div>
-            <BackButton onClick={() => router.push("/demo")}/>
+            <BackButton onClick={() => router.push("/")}/>
             <div className="mx-10">
                 <h1> This page demos the capabilites of the auth service.</h1>
                 <p>

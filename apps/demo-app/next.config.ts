@@ -12,6 +12,9 @@ const nextConfig: NextConfig = {
   experimental: {
     agentFeedback: true,
   },
+  allowedDevOrigins: [
+    "apps-staging.se.rit.edu",
+  ],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
