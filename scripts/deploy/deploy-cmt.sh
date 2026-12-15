@@ -27,12 +27,19 @@ ssh -i "$DEPLOY_KEY" "${VM_USER}@${VM_HOST}" << ENDSSH
     cd ./apps/cmt
     cp ./.env.staging ./.env
 
+    # One JWT secret kept across deploys (a new one each time would log everyone out)
+    SECRET_FILE="\$HOME/.cmt_jwt_secret"
+    if [ ! -s "\$SECRET_FILE" ]; then
+        (umask 077; openssl rand -hex 32 > "\$SECRET_FILE")
+    fi
+    echo "JWT_SECRET=\$(cat "\$SECRET_FILE")" >> ./.env
+
     docker compose -f compose.build.yaml -f compose.run.yaml down
 
     echo "Composing new containers..."
     docker compose -f compose.build.yaml -f compose.run.yaml up -d --build
 
-    echo "Deployment complete. Run `docker ps` for container status "
+    echo "Deployment complete. Run docker ps for container status "
 ENDSSH
 
 echo "CMT Deployed."
