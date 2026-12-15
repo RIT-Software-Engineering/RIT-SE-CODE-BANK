@@ -1,7 +1,8 @@
-import { assemble } from "../assembler/index.js";
+import { assembleWithSourceMap } from "../assembler/index.js";
 import { CPU } from "./cpu.js";
 
 const cpu = new CPU();
+let instructionLinesByAddress = new Map();
 
 /**
  * Backend interface for the frontend. Provides higher-level operations
@@ -15,9 +16,13 @@ export const backend = {
      * @return {object} The initial state
      */
     loadAssembly(text) {
-        const words = assemble(text);
+        const {words, instructionLines} = assembleWithSourceMap(text);
+        // resets the program
+        cpu.reset();
         cpu.loadProgram(words);
-        // cpu.reset();
+        instructionLinesByAddress = new Map(
+            instructionLines.map(({address, lineNumber}) => [address, lineNumber])
+        );
         return this.getState();
     },
 
@@ -71,8 +76,10 @@ export const backend = {
      * Returns the current CPU state in a format suitable for the frontend.
      */
     getState() {
+        const registers = cpu.getRegisters();
         return {
-            registers: cpu.getRegisters(),
+            registers,
+            currentLine: instructionLinesByAddress.get(parseInt(registers[7], 16)) ?? null,
             flags: cpu.getFlags(),
             memory: cpu.getMemory(),
             canBackStep: cpu.getPastState().length > 0,

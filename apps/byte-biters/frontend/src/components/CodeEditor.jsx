@@ -2,9 +2,10 @@ import Editor from "@monaco-editor/react"
 import { useEffect, useRef } from "react"
 
 //the code editor! uses monacco but with a custom language (monacco does not support pdp11)
-export default function CodeEditor({ code, setCode, diagnostics = [], onCodeChange }) {
+export default function CodeEditor({ code, setCode, diagnostics = [], currentLine = null, onCodeChange }) {
   const editorRef = useRef(null)
   const monacoRef = useRef(null)
+  const executionDecorationIds = useRef([])
 
   useEffect(() => {
     if (!editorRef.current || !monacoRef.current) {
@@ -29,6 +30,29 @@ export default function CodeEditor({ code, setCode, diagnostics = [], onCodeChan
       }))
     )
   }, [diagnostics])
+
+  useEffect(() => {
+    const editor = editorRef.current
+    const model = editor?.getModel()
+    const monaco = monacoRef.current
+    const lineNumber = Number(currentLine)
+
+    if (!editor || !model || !monaco) {
+      return
+    }
+
+    const decorations = Number.isInteger(lineNumber) && lineNumber >= 1 && lineNumber <= model.getLineCount()
+      ? [{
+          range: new monaco.Range(lineNumber, 1, lineNumber, 1),
+          options: {glyphMarginClassName: "current-instruction-glyph"}
+        }]
+      : []
+
+    executionDecorationIds.current = editor.deltaDecorations(
+      executionDecorationIds.current,
+      decorations
+    )
+  }, [currentLine])
 
   //setting up the custom language settings  
   function handleEditorWillMount(monaco) {
@@ -128,7 +152,8 @@ export default function CodeEditor({ code, setCode, diagnostics = [], onCodeChan
           fontSize: 14,
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
-          colorDecorators: false
+          colorDecorators: false,
+          glyphMargin: true
         }}
       />
     </div>

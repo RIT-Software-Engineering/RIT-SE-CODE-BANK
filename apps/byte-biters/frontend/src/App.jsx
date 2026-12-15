@@ -12,6 +12,7 @@ import Tutorial from "./components/Tutorial"
 export default function App() {
   const [cpuState, setCpuState] = useState(backend.getState())
   const [code, setCode] = useState(`Write your code here...`)
+  const [assembledCode, setAssembledCode] = useState(null)
   const [diagnostics, setDiagnostics] = useState([])
   const [hasStarted, setHasStarted] = useState(false)
   const [showTutorial, setShowTutorial] = useState(false)
@@ -48,6 +49,7 @@ export default function App() {
     try {
       const state = backend.loadAssembly(code)
       setCpuState(state)
+      setAssembledCode(code)
       setDiagnostics([])
       setHasStarted(false)
       showToast("Assembly successful", "success")
@@ -106,7 +108,13 @@ export default function App() {
 
             <Panel minSize={100} className="relative">
               {/* refer to CodeEditor Component */}
-              <CodeEditor code={code} setCode={setCode} diagnostics={diagnostics} onCodeChange={() => setDiagnostics([])} />
+              <CodeEditor
+                code={code}
+                setCode={setCode}
+                diagnostics={diagnostics}
+                currentLine={assembledCode === code ? cpuState.currentLine : null}
+                onCodeChange={() => setDiagnostics([])}
+              />
               <div
                 className={`
                   absolute bottom-3 left-1/2 -translate-x-1/2 z-20

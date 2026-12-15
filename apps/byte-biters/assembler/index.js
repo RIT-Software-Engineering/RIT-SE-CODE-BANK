@@ -14,6 +14,15 @@ import { firstPass } from "./pass1.js";
  * @return {number[]} The complete list of encoded machine‑code words.
  */
 export function assemble(text) {
+    return assembleWithSourceMap(text).words;
+}
+
+/**
+ * Assembles source text and maps each emitted instruction address to its source line.
+ * @param {string} text The raw assembly source code
+ * @return {{words: number[], instructionLines: {address: number, lineNumber: number}[]}}
+ */
+export function assembleWithSourceMap(text) {
     const lines = preProcess(text);
     const ast = [];
     const errors = [];
@@ -36,10 +45,17 @@ export function assemble(text) {
 
     //Works as pass two instead of creating a new file
     const words = [];
+    const instructionLines = [];
     let lc2 = 0o200;
     for(let data of annotatedAst) {
         try {
             const encoded = encodeLine(data, symbols, lc2);
+            if(data.type === "instruction") {
+                instructionLines.push({
+                    address: 0o200 + words.length * 2,
+                    lineNumber: data.sourceLine
+                });
+            }
             words.push(...encoded);
             lc2 += data.size;
         } catch (error) {
@@ -56,5 +72,5 @@ export function assemble(text) {
         throw assemblyError;
     }
 
-    return words;
+    return {words, instructionLines};
 }
