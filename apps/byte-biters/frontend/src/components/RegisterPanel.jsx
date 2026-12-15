@@ -3,15 +3,15 @@ import Register from "./Register";
 //register panel component, holds all the registers including specical ones
 function RegisterPanel ({ registers, flags }) {
     return (
-        <div data-tour="registers" className="bg-main-secondary flex flex-col items-center justify-between py-4 gap-4">
+        <div className="bg-main-secondary flex flex-col items-center justify-between py-4 gap-4">
             {/* normal registers */}
-            <div className="flex flex-row gap-8">
+            <div data-tour="registers-general" className="flex flex-row gap-8">
                 {registers.slice(0,6).map((reg, i) => (
                     <Register key={i} name={`R${i}`} value={reg.toString().padStart(4, "0")}/>
                 ))}
             </div>
             {/* special registers */}
-            <div className="flex flex-row gap-8">
+            <div data-tour="registers-special" className="flex flex-row gap-8">
                 {/* stack pointer */}
                 <Register key="sp" name="SP" value={registers[6].toString().padStart(4, "0")}/>
                 {/* program counter */}

@@ -1,6 +1,8 @@
 import { test, expect, describe } from "vitest";
 import { backend } from "../backend.js";
 
+// document tests input and output instructions
+
 describe("Input and output instructions", () => {
     test("execution waits for input and resumes after a value is provided", () => {
         backend.reset();
@@ -25,11 +27,11 @@ describe("Input and output instructions", () => {
 
     test("INPUT writes the configured value to a register", () => {
         backend.reset();
-        backend.setInput(0x1234);
         backend.loadAssembly(`
             INPUT R0
             HALT
         `);
+        backend.setInput(0x1234);
 
         const state = backend.run();
 

@@ -20,8 +20,8 @@ const steps = [
     },
     {
         target: '[data-tour="external-resources"]',
-        content: "You can access external resources for more information about assembly programming.",
-        title: "External Resources",
+        content: "You can access resources for more information about assembly programming.",
+        title: "Resources",
     },
     {
         target: '[data-tour="code-editor"]',
@@ -34,16 +34,47 @@ const steps = [
         placement: "left",
         title: "Input/Output",
     },
-    // will be making changes to tour feature. 
-    { 
-        target: '[data-tour="buttons"]',
-        content: "These are buttons that allow you to assemble, run, step forward, step backward, and restart your assembly code.",
-
+    {
+        target: '[data-tour="assemble"]',
+        content: "Assemble your code before running it. This translates the assembly instructions into a program the simulator can execute.",
+        title: "Assemble",
     },
     {
-        target: '[data-tour="registers"]',
-        content: "These are the registers that store values during your assembly code executions.  ",
-    }, 
+        target: '[data-tour="run"]',
+        content: "The run button allows you to run the assembled program continuously until it finishes.",
+        title: "Run",
+    },
+    {
+        target: '[data-tour="backstep"]',
+        content: "The backstep button allows you to move back one instruction and inspect the previous program state.",
+        title: "Backstep",
+    },
+    {
+        target: '[data-tour="nextstep"]',
+        content: "The nextstep button allows you to execute the next instruction one step at a time.",
+        title: "Nextstep",
+    },
+    {
+        target: '[data-tour="restart"]',
+        content: "The restart button allows you to reset the program to its starting state so you can run it again.",
+        title: "Restart",
+    },
+    {
+        target: '[data-tour="registers-general"]',
+        content: "R0 through R5 are general-purpose registers. Their values can change as instructions execute.",
+        title: "Registers R0-R5",
+    },
+    {
+        target: '[data-tour="registers-special"]',
+        content: "SP is the stack pointer, PC is the program counter, and SR shows the status flags.",
+        title: "Special Registers",
+    },
+    {
+        target: '[data-tour="memory"]',
+        content: "This is the memory section where you can see the values stored in memory during your assembly code executions.",
+        title: "Memory",
+    }
+
 ]
 
 /**

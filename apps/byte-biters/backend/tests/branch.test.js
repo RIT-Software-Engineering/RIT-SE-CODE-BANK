@@ -21,7 +21,7 @@ describe("Branch Instructions (implemented subset)", () => {
 
         expect(parseInt(state.registers[0], 16)).toBe(0x1234);
     });
-
+    
     // BEQ / BNE
     test("BEQ branches when Z=1", () => {
         const state = run(`
@@ -118,4 +118,15 @@ describe("Branch Instructions (implemented subset)", () => {
 
         expect(parseInt(state.registers[0], 16)).toBe(0);
     });
+
+    // JMP
+    test("JMP jumps to the target label", () => {
+        const state = run(`
+            JMP target
+            MOV #0xAAAA, R0
+        target:
+            MOV #0x1234, R0
+        `);
+        expect(parseInt(state.registers[0], 16)).toBe(0x1234);
+    })
 });
