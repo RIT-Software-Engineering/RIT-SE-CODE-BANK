@@ -22,11 +22,13 @@ export async function teamBuildingFetch(method, path, body) {
     return {status: response.status, ok: response.ok, data};
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // Map a cmt user to a team builder user
 export function toTeamBuildingUser(user) {
     const email = user.email.trim().toLowerCase();
     const uid = (typeof user.uid === "string" && user.uid.trim()) ? user.uid.trim() : null;
-    const username = (uid ?? email.split("@")[0]).toLowerCase();
+    const username = (uid && !UUID_PATTERN.test(uid) ? uid : email.split("@")[0]).toLowerCase();
     const [firstName, ...rest] =(user.name ?? "").trim().split(/\s+/);
 
     // TODO: consider who to assign admin roles to
