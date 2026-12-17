@@ -1,6 +1,7 @@
 // src/app/Applications/Employee/[username]/page.js
 'use client';
 
+import useCardInteraction from '@/hooks/useCardInteraction';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import FeatureGate from "@/components/common/FeatureGate";
 import { FEATURES } from "@/configuration/featureFlags";
@@ -35,14 +36,12 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 export default function EmployeeApplicationsPage() {
   // Core hooks for authentication context and component references.
   const { currentUser, refreshUserProfile } = useAuth();
+  const username = currentUser?.username;
   const filterRef = useRef();
   const searchParams = useSearchParams();
-  const scrolledRef = useRef(false);
 
   // State for managing application data, loading, and errors.
   const [displayData, setDisplayData] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [filterConfig, setFilterConfig] = useState([]);
 
   // State for search and filter functionality.
@@ -59,7 +58,7 @@ export default function EmployeeApplicationsPage() {
 
   // Effect to fetch and build the filter options on component mount.
   useEffect(() => {
-    if (currentUser?.username) {
+    if (username) {
       /**
        * Fetches all of the employee's applications to dynamically generate
        * semester options for the filter dropdown.
@@ -70,7 +69,7 @@ export default function EmployeeApplicationsPage() {
           const allApps = await getCandidateApplicationsAsCandidate(
             '',
             { status: [], level: '', semester: '' },
-            currentUser.username
+            username
           );
 
           // Use a Set to get unique semester codes, then sort them in descending order.
@@ -87,7 +86,7 @@ export default function EmployeeApplicationsPage() {
       };
       fetchSemesterOptions();
     }
-  }, [currentUser]);
+  }, [username]);
 
   /**
    * Fetches, processes, and displays the employee's applications based on
@@ -95,80 +94,54 @@ export default function EmployeeApplicationsPage() {
    * @param {string} search - The current search term.
    * @param {object} filters - The active filter object.
    */
-  const updateApplicationsView = useCallback(async (search, filters) => {
-    if (!currentUser?.username) return;
-    setLoading(true);
-    setError(null);
+  const readApplications = useCallback(async (search, filters) => {
+    if (!username) return;
 
-    try {
-      // API call to fetch applications for the current user.
-      const data = await getCandidateApplicationsAsCandidate(
-        search,
-        filters,
-        currentUser.username
-      );
+    // API call to fetch applications for the current user.
+    const data = await getCandidateApplicationsAsCandidate(
+      search,
+      filters,
+      username
+    );
 
-      // Process applications to convert grade enums to human-readable strings.
-      const applications = data.map(application => {
-        if (application.candidateGrade && gradeEnumToStringValue[application.candidateGrade]) {
-          return {
-            ...application,
-            candidateGrade: gradeEnumToStringValue[application.candidateGrade]
-          };
-        }
-        return application;
-      })
+    // Process applications to convert grade enums to human-readable strings.
+    const applications = data.map(application => {
+      if (application.candidateGrade && gradeEnumToStringValue[application.candidateGrade]) {
+        return {
+          ...application,
+          candidateGrade: gradeEnumToStringValue[application.candidateGrade]
+        };
+      }
+      return application;
+    })
 
-      // Group the applications by semester for display in accordions.
-      const groupedBySemester = applications.reduce((acc, app) => {
-        const semesterCode = app.jobPositionId.split('-')[0] || 'Uncategorized';
-        if (!acc[semesterCode]) acc[semesterCode] = [];
-        acc[semesterCode].push(app);
-        return acc;
-      }, {});
+    // Group the applications by semester for display in accordions.
+    const groupedBySemester = applications.reduce((acc, app) => {
+      const semesterCode = app.jobPositionId.split('-')[0] || 'Uncategorized';
+      if (!acc[semesterCode]) acc[semesterCode] = [];
+      acc[semesterCode].push(app);
+      return acc;
+    }, {});
 
-      setDisplayData(groupedBySemester);
-    } catch (err) {
-      console.error('Error updating applications view:', err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [currentUser]);
+    return () => setDisplayData(groupedBySemester);
+  }, [username]);
+  const { load: updateApplicationsView, loading, error, refreshCard } = useCardInteraction(
+    readApplications, searchParams.get('applicationId')
+  );
 
   // Effect to perform the initial data load when the component mounts or the user changes.
   useEffect(() => {
-    if (currentUser) {
+    if (username) {
       // Pass empty values to ensure a clean initial load of all applications.
       updateApplicationsView('', { status: [], level: [], semester: '' });
     }
-  }, [currentUser, updateApplicationsView]);
-
-  // Auto-scroll to a specific application if deep-linked
-  useEffect(() => {
-    if (loading || scrolledRef.current) return;
-    const appId = searchParams.get('applicationId');
-    if (!appId) return;
-    const el = document.getElementById(`app-${appId}`);
-    if (el) {
-      scrolledRef.current = true;
-      try {
-        el.closest('[role="region"]')?.previousElementSibling?.click?.();
-      } catch (_) { }
-      setTimeout(() => {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el.focus({ preventScroll: true });
-      }, 50);
-    }
-  }, [loading, searchParams, displayData]);
+  }, [username, updateApplicationsView]);
 
   /**
    * Callback function passed to child ApplicationCard components.
    * Triggers a refresh of the applications view when a status is changed.
    */
-  const handleStatusChange = () => {
-    updateApplicationsView(searchTerm, appliedFilters);
-  };
+  const handleStatusChange = (id) => refreshCard(id, { profile: refreshUserProfile });
 
   /**
    * Handles updates from the Filter component, triggering a data refresh.
@@ -261,9 +234,7 @@ export default function EmployeeApplicationsPage() {
                     currentUser={currentUser}
                     application={app}
                     onStatusChange={handleStatusChange}
-                    refreshUserProfile={refreshUserProfile}
                     cardId={`app-${app.id}`}
-                    isHighlighted={String(searchParams.get('applicationId') || '') === String(app.id)}
                   />
                 ))}
               </Box>

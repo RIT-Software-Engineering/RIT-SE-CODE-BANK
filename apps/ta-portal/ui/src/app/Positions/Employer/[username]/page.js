@@ -2,6 +2,7 @@
 
 "use client";
 
+import useCardInteraction from '@/hooks/useCardInteraction';
 import React, {
   useEffect,
   useCallback,
@@ -69,8 +70,6 @@ function EmployerPositionsContent() {
   const [results, setResults] = useState(0);
 
   // General state for loading, errors, and search/filter functionality.
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [appliedFilters, setAppliedFilters] = useState({});
   const [filterConfig, setFilterConfig] = useState([]);
@@ -149,47 +148,32 @@ function EmployerPositionsContent() {
    * @param {string} currentSearch - The current search term.
    * @param {object} currentFilters - The currently applied filters.
    */
-  const fetchData = useCallback(async (tabIndex, currentSearch, currentFilters) => {
-    if (!currentUser) return;
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      let openJobs;
-      let myJobs;
-      let otherJobs;
-      openJobs = await getOpenJobPositions(currentSearch, currentFilters, null);
+  const username = currentUser?.username;
+  const readPositions = useCallback(async (_tabIndex, currentSearch, currentFilters) => {
+    if (!username) return;
+    const [openJobs, myJobs] = await Promise.all([
+      getOpenJobPositions(currentSearch, currentFilters, null),
+      getPositionsByOwner(username, currentSearch, currentFilters),
+    ]);
+    const onlyMine = currentFilters.createdByMe?.includes('My Positions');
+    const mine = new Set(myJobs.map(job => job.id));
+    const otherJobs = onlyMine ? [] : openJobs.filter(job => !mine.has(job.id));
+    return () => {
       setOpenPositions(openJobs);
-      myJobs = await getPositionsByOwner(currentUser.username, currentSearch, currentFilters);
       setMyPositions(myJobs);
-
-      const onlyMyPositions = currentFilters.createdByMe?.includes('My Positions');
-
-      // Compare IDs because separately fetched objects aren't the same object.
-      const myPositionIds = new Set(myJobs.map(job => job.id));
-
-      otherJobs = onlyMyPositions ? [] : openJobs.filter(job => !myPositionIds.has(job.id));
-
       setOtherOpenPositions(otherJobs);
       setResults(otherJobs.length + myJobs.length);
-
-    } catch (err) {
-      console.error(`Failed to fetch data for tab ${tabId}:`, err);
-      setError(`Failed to load positions. Please try again later.`);
-    } finally {
-      setIsLoading(false);
-    }
-    // Disabling exhaustive-deps because `tabs` is a stable, locally defined array.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser]);
+    };
+  }, [username]);
+  const { load: fetchData, loading: isLoading, error, refreshCard } = useCardInteraction(readPositions);
 
   // Effect to trigger the initial data fetch when the component mounts or the active tab changes.
   useEffect(() => {
-    if (currentUser && filterConfig.length > 0) {
+    if (username && filterConfig.length > 0) {
       const initialFilters = createInitialState(filterConfig);
       fetchData(activeTab, "", initialFilters);
     }
-  }, [currentUser, filterConfig, activeTab, fetchData]);
+  }, [username, filterConfig, activeTab, fetchData]);
 
   /**
    * Handles the form submission for a search, triggering a data fetch.
@@ -312,15 +296,11 @@ function EmployerPositionsContent() {
         };
         // New positions are submitted for admin approval.
         const finalPositionData = { ...positionData, jobPositionStatus: 'PENDING_APPROVAL' };
-        await createPosition(finalPositionData, employerData);
+        const created = await createPosition(finalPositionData, employerData);
         showNotification('Position created and submitted for approval!', 'success');
         closeModalImmediately();
 
-        // Refresh the data grid after creation.
-        setSearchTerm("");
-        const initialFilters = createInitialState(filterConfig);
-        setAppliedFilters(initialFilters);
-        fetchData(activeTab, "", initialFilters);
+        await refreshCard(created.id, { created: true });
 
       } catch (err) {
         console.error("Failed to create job position:", err);
@@ -364,11 +344,7 @@ function EmployerPositionsContent() {
         showNotification('Position updated and submitted for re-approval!', 'success');
       }
 
-      // Refresh the data grid after the action is complete.
-      setSearchTerm("");
-      const initialFilters = createInitialState(filterConfig);
-      setAppliedFilters(initialFilters);
-      fetchData(activeTab, "", initialFilters);
+      await refreshCard(context.jobId);
 
     } catch (err) {
       console.error("Failed to perform action:", err);
@@ -420,6 +396,7 @@ function EmployerPositionsContent() {
           .map((position) => (
             <PositionsCard
               key={position.id}
+              onPositionChange={refreshCard}
               position={position}
               onEdit={handleOpenModal}
               showEditAction={true}
@@ -435,6 +412,7 @@ function EmployerPositionsContent() {
         {myJobs.map((position) => (
           <PositionsCard
             key={position.id}
+            onPositionChange={refreshCard}
             position={position}
             onEdit={handleOpenModal}
             showEditAction={false}

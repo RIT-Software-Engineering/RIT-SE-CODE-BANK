@@ -1,6 +1,7 @@
 // src/app/Applications/Employer/[username]/page.js
 'use client';
 
+import useCardInteraction from '@/hooks/useCardInteraction';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import FeatureGate from "@/components/common/FeatureGate";
 import { FEATURES } from "@/configuration/featureFlags";
@@ -44,12 +45,9 @@ export default function EmployerApplicationsPage() {
   const { currentUser } = useAuth();
   const filterRef = useRef();
   const searchParams = useSearchParams();
-  const scrolledRef = useRef(false);
 
   // State for managing application data, loading, and errors.
   const [displayData, setDisplayData] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
 
   // State for search and filter functionality.
   const [searchTerm, setSearchTerm] = useState('');
@@ -93,65 +91,57 @@ export default function EmployerApplicationsPage() {
    * @param {string} searchType - The category to search by ('course' or 'student').
    * @param {object} filters - The active filter object.
    */
-  const updateApplicationsView = useCallback(
-    async (search, searchType, filters) => {
-      if (!currentUser?.username) return;
-      setLoading(true);
-      setError(null);
+  const username = currentUser?.username;
+  const readApplications = useCallback(async (search, searchType, filters) => {
+    if (!username) return;
 
-      try {
-        const data = await getCandidateApplicationsAsEmployer(
-          search,
-          searchType,
-          filters,
-          currentUser.username
-        );
+    const data = await getCandidateApplicationsAsEmployer(
+      search,
+      searchType,
+      filters,
+      username
+    );
 
-        // Process positions to convert grade enums to human-readable strings for display.
-        const positions = data.map((position) => {
-          const applicationsHistory =
-            position.jobPositionApplicationHistory.map((app) => {
-              if (
-                app.candidateGrade &&
-                gradeEnumToStringValue[app.candidateGrade]
-              ) {
-                return {
-                  ...app,
-                  candidateGrade: gradeEnumToStringValue[app.candidateGrade],
-                };
-              }
-              return app;
-            });
-          return {
-            ...position,
-            jobPositionApplicationHistory: applicationsHistory,
-          };
-        });
-
-        // Group the flattened list of positions by their semester code for display in accordions.
-        const groupedBySemester = positions.reduce((acc, position) => {
-          const semesterCode = position.semesterCode || 'Uncategorized';
-          if (!acc[semesterCode]) {
-            acc[semesterCode] = [];
+    // Process positions to convert grade enums to human-readable strings for display.
+    const positions = data.map((position) => {
+      const applicationsHistory =
+        position.jobPositionApplicationHistory.map((app) => {
+          if (
+            app.candidateGrade &&
+            gradeEnumToStringValue[app.candidateGrade]
+          ) {
+            return {
+              ...app,
+              candidateGrade: gradeEnumToStringValue[app.candidateGrade],
+            };
           }
-          acc[semesterCode].push(position);
-          return acc;
-        }, {});
+          return app;
+        });
+      return {
+        ...position,
+        jobPositionApplicationHistory: applicationsHistory,
+      };
+    });
 
-        setDisplayData(groupedBySemester);
-      } catch (err) {
-        console.error('Error updating applications view:', err);
-        setError(err.message);
-      } finally {
-        setLoading(false);
+    // Group the flattened list of positions by their semester code for display in accordions.
+    const groupedBySemester = positions.reduce((acc, position) => {
+      const semesterCode = position.semesterCode || 'Uncategorized';
+      if (!acc[semesterCode]) {
+        acc[semesterCode] = [];
       }
-    },
-    [currentUser]
+      acc[semesterCode].push(position);
+      return acc;
+    }, {});
+
+    return () => setDisplayData(groupedBySemester);
+  }, [username]);
+  const { load: updateApplicationsView, loading, error, refreshCard } = useCardInteraction(
+    readApplications, searchParams.get('applicationId')
   );
 
   // Effect to perform the initial data load when the component mounts or the user changes.
   useEffect(() => {
-    if (currentUser) {
+    if (username) {
       // Pass empty values to ensure a clean initial load of all applications.
       updateApplicationsView('', 'course', {
         status: [],
@@ -160,34 +150,13 @@ export default function EmployerApplicationsPage() {
         hasApplications: '',
       });
     }
-  }, [currentUser, updateApplicationsView]);
-
-  // After data loads, if applicationId is in the query, scroll to and focus that card
-  useEffect(() => {
-    if (loading || scrolledRef.current) return;
-    const appId = searchParams.get('applicationId');
-    if (!appId) return;
-    const el = document.getElementById(`app-${appId}`);
-    if (el) {
-      scrolledRef.current = true;
-      // Expand any parent accordions by clicking summaries if needed
-      try {
-        el.closest('[role="region"]')?.previousElementSibling?.click?.();
-      } catch (_) {}
-      setTimeout(() => {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el.focus({ preventScroll: true });
-      }, 50);
-    }
-  }, [loading, searchParams, displayData]);
+  }, [username, updateApplicationsView]);
 
   /**
    * Callback function passed to child ApplicationCard components.
    * Triggers a refresh of the applications view when a status is changed.
    */
-  const handleStatusChange = () => {
-    updateApplicationsView(searchTerm, searchBy, appliedFilters);
-  };
+  const handleStatusChange = (id, options) => refreshCard(id, options);
 
   /**
    * Handles updates from the Filter component, triggering a data refresh.
@@ -299,7 +268,6 @@ export default function EmployerApplicationsPage() {
                       application={app}
                       onStatusChange={handleStatusChange}
                       cardId={`app-${app.id}`}
-                      isHighlighted={String(searchParams.get('applicationId')||'')===String(app.id)}
                     />
                   ))
                 ) : (

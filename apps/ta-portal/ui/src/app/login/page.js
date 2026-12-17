@@ -1,14 +1,14 @@
 // src/app/login/page.js
 'use client';
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Box, CircularProgress } from "@mui/material";
 import LoginWrapper from "@/components/auth/Login/LoginWrapper";
 import SignUpForm from "@/components/auth/SignUpForm";
 import { useAuth } from "@/contexts/AuthContext";
 import UserProfileModal from "@/components/profile/UserProfileModal";
-import { getAllUsers, getLoginMode, getUserProfile } from "@/services/db-apis";
+import { getLoginMode, getUserProfile, startPortalSession } from "@/services/db-apis";
 import { useNotification } from "@/contexts/NotificationContext";
 
 /**
@@ -24,7 +24,7 @@ export default function LoginPage() {
   const { currentUser, setCurrentUser } = useAuth();
   const { showNotification } = useNotification();
 
-  const [loginMode, setLoginMode] = useState("prod")
+  const [loginMode, setLoginMode] = useState(null);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [profileDataForModal, setProfileDataForModal] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -62,6 +62,7 @@ export default function LoginPage() {
         setLoginMode(mode.loginMode);
       } catch (err) {
         console.error("Failed to fetch login mode:", err);
+        setLoginMode("prod");
       } finally {
         setIsLoading(false);
       }
@@ -69,9 +70,10 @@ export default function LoginPage() {
     fetchLoginMode();
   }, []);
 
-  const handleLoginSuccess = async (user, action) => {
+  const handleLoginSuccess = useCallback(async (user, action) => {
     if (action === 'login' && user && user.username) {
       try {
+        if (loginMode === 'dev' || loginMode === 'shibb') await startPortalSession(user.username);
         const fullProfile = await getUserProfile(user.username);
         localStorage.setItem('username', fullProfile.username);
         setCurrentUser(fullProfile);
@@ -88,6 +90,7 @@ export default function LoginPage() {
         router.push(targetPath);
       } catch (error) {
         console.error("Failed to fetch full user profile after login:", error);
+        showNotification("Could not verify your session. Please sign in again.", "error");
       }
     } else if (action === 'signup' && user) {
       setProfileDataForModal(user);
@@ -96,7 +99,7 @@ export default function LoginPage() {
       console.error("Login/Signup failed: Data is missing or invalid.", { user, action });
       showNotification("Login/Signup failed. Please try again.", "error");
     }
-  };
+  }, [loginMode, redirectPath, router, setCurrentUser, showNotification]);
 
   const handleProfileUpdateSuccess = (newlyCreatedProfile) => {
     localStorage.setItem('username', newlyCreatedProfile.username);

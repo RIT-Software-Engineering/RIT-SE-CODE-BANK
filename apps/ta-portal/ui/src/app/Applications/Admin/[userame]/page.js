@@ -1,6 +1,7 @@
 // src/app/Applications/Admin/[username]/page.js
 'use client';
 
+import useCardInteraction from '@/hooks/useCardInteraction';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import FeatureGate from "@/components/common/FeatureGate";
 import { FEATURES } from "@/configuration/featureFlags";
@@ -50,13 +51,9 @@ export default function AdminApplicationsPage() {
 
   // State for Hire Candidates tab
   const [hiringApplications, setHiringApplications] = useState([]);
-  const [hiringLoading, setHiringLoading] = useState(false);
-  const [hiringError, setHiringError] = useState(null);
 
   // State for All Applications tab
   const [displayData, setDisplayData] = useState({});
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchBy, setSearchBy] = useState('course');
   const [filterConfig, setFilterConfig] = useState([]);
@@ -73,38 +70,58 @@ export default function AdminApplicationsPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   // Track whether we've auto-opened a modal from a deep link to avoid repeats.
   const didAutoOpenFromLink = useRef(false);
-  // Track whether we've auto-scrolled to avoid repeats.
-  const scrolledRef = useRef(false);
 
-  /**
-   * Fetches applications from across the system that have the 'ACCEPTED_OFFER' status.
-   */
-  const fetchHiringApplications = useCallback(async () => {
-    setHiringLoading(true);
-    setHiringError(null);
+  const username = currentUser?.username;
+  const readApplications = useCallback(async (search, searchType, filters) => {
+    if (!username) return;
 
-    try {
-      const applications = await getCandidateApplicationsAsAdmin();
-      // Process applications to format grade data.
-      const processedApplications = applications.map((app) => {
-        if (app.candidateGrade && gradeEnumToStringValue[app.candidateGrade]) {
-          return {
-            ...app,
-            candidateGrade: gradeEnumToStringValue[app.candidateGrade],
-          };
-        }
-        return app;
+    const [data, hireableData] = await Promise.all([
+      getAllApplicationsForAdmin(search, searchType, filters),
+      getCandidateApplicationsAsAdmin(),
+    ]);
+
+    const hireableMap = Object.fromEntries(
+      hireableData.map(app => [app.id, app])
+    );
+
+    // Process positions to convert grade enums
+    const positions = data.map((position) => {
+      const applicationsHistory = position.jobPositionApplicationHistory.map((app) => {
+        // Convert grade enum
+        const updatedApp = app.candidateGrade && gradeEnumToStringValue[app.candidateGrade]
+          ? { ...app, candidateGrade: gradeEnumToStringValue[app.candidateGrade] }
+          : app;
+
+        // Merge hireable data if this application is approved
+        const approved = hireableMap[app.id];
+        return approved ? { ...updatedApp, ...approved } : updatedApp;
       });
-      setHiringApplications(processedApplications);
-    } catch (err) {
-      console.error('Error fetching hiring applications:', err);
-      setHiringError(err.message);
-    } finally {
-      setHiringLoading(false);
-    }
-  }, []);
+      return {
+        ...position,
+        jobPositionApplicationHistory: applicationsHistory,
+      };
 
-  // Fetch filter config on mount
+    });
+
+    // Group by semester
+    const groupedBySemester = positions.reduce((acc, position) => {
+      const semesterCode = position.semesterCode || 'Uncategorized';
+      if (!acc[semesterCode]) {
+        acc[semesterCode] = [];
+      }
+      acc[semesterCode].push(position);
+      return acc;
+    }, {});
+
+    return () => {
+      setHiringApplications(hireableData);
+      setDisplayData(groupedBySemester);
+    };
+  }, [username]);
+  const { load: updateAllApplicationsView, loading, error, refreshCard } = useCardInteraction(
+    readApplications, searchParams.get('applicationId')
+  );
+
   useEffect(() => {
     if (currentUser?.username) {
       const fetchAndSetConfig = async () => {
@@ -122,12 +139,12 @@ export default function AdminApplicationsPage() {
   }, [currentUser]);
 
   useEffect(() => {
-    if (currentUser) {
-      updateAllApplicationsView(searchTerm, searchBy, appliedFilters);
-
+    if (username) {
+      updateAllApplicationsView('', 'course', {
+        status: [], level: [], semester: '', hasApplications: '',
+      });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser]);
+  }, [username, updateAllApplicationsView]);
 
   // If a user lands on the Admin route but is not an ADMIN, reroute them to
   // their role-correct Applications path while preserving query params.
@@ -150,13 +167,13 @@ export default function AdminApplicationsPage() {
   // Auto-open the Hire modal if we were deep-linked with application identifiers
   // and we're on the Ready to Hire tab and the application is present.
   useEffect(() => {
-    if (didAutoOpenFromLink.current) return;
+    if (didAutoOpenFromLink.current || searchParams.get('tab') !== 'hiring') return;
 
     const appIdParam = searchParams.get('applicationId');
     if (!appIdParam) return;
 
     // Wait until hiring data is loaded
-    if (hiringLoading) return;
+    if (loading) return;
 
     const target = hiringApplications.find(
       (a) => String(a.id) === String(appIdParam)
@@ -165,32 +182,7 @@ export default function AdminApplicationsPage() {
       didAutoOpenFromLink.current = true;
       handleOpenHireModal(target);
     }
-  }, [searchParams, hiringApplications, hiringLoading]);
-
-  // Auto-scroll to the deep-linked application card
-  useEffect(() => {
-    if (scrolledRef.current) return;
-
-    const appIdParam = searchParams.get('applicationId');
-    if (!appIdParam) return;
-
-    // Wait for data to load based on active tab
-    if (loading || hiringLoading) return;
-
-    const el = document.getElementById(`application-${appIdParam}`);
-    if (el) {
-      scrolledRef.current = true;
-      // Try to expand any parent accordions
-      try {
-        el.closest('[role="region"]')?.previousElementSibling?.click?.();
-      } catch (_) { }
-      // Scroll to the card
-      setTimeout(() => {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el.focus({ preventScroll: true });
-      }, 300);
-    }
-  }, [searchParams, hiringApplications, hiringLoading, displayData, loading]);
+  }, [searchParams, hiringApplications, loading]);
 
   /**
    * Opens the hire confirmation modal and sets the selected application.
@@ -233,7 +225,7 @@ export default function AdminApplicationsPage() {
 
       showNotification('Candidate hired successfully!', 'success');
       handleCloseHireModal();
-      fetchHiringApplications(); // Refresh the list after hiring
+      await refreshCard(selectedApplication.id);
     } catch (err) {
       console.error('Error hiring candidate:', err);
       showNotification(err.message || 'Failed to hire candidate.', 'error');
@@ -241,63 +233,6 @@ export default function AdminApplicationsPage() {
       setIsProcessing(false);
     }
   };
-
-  /**
-   * Fetches and displays all applications across the system with search/filter.
-   */
-  const updateAllApplicationsView = useCallback(
-    async (search, searchType, filters) => {
-      if (!currentUser?.username) return;
-      setLoading(true);
-      setError(null);
-
-      try {
-        const data = await getAllApplicationsForAdmin(search, searchType, filters);
-        const hireableData = await getCandidateApplicationsAsAdmin();
-
-        const hireableMap = Object.fromEntries(
-          hireableData.map(app => [app.id, app])
-        );
-
-        // Process positions to convert grade enums
-        const positions = data.map((position) => {
-          const applicationsHistory = position.jobPositionApplicationHistory.map((app) => {
-            // Convert grade enum
-            const updatedApp = app.candidateGrade && gradeEnumToStringValue[app.candidateGrade]
-              ? { ...app, candidateGrade: gradeEnumToStringValue[app.candidateGrade] }
-              : app;
-
-            // Merge hireable data if this application is approved
-            const approved = hireableMap[app.id];
-            return approved ? { ...updatedApp, ...approved } : updatedApp;
-          });
-          return {
-            ...position,
-            jobPositionApplicationHistory: applicationsHistory,
-          };
-
-        });
-
-        // Group by semester
-        const groupedBySemester = positions.reduce((acc, position) => {
-          const semesterCode = position.semesterCode || 'Uncategorized';
-          if (!acc[semesterCode]) {
-            acc[semesterCode] = [];
-          }
-          acc[semesterCode].push(position);
-          return acc;
-        }, {});
-
-        setDisplayData(groupedBySemester);
-      } catch (err) {
-        console.error('Error updating all applications view:', err);
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [currentUser]
-  );
 
   /**
    * Handles search/filter changes for All Applications tab.
@@ -330,9 +265,7 @@ export default function AdminApplicationsPage() {
     updateAllApplicationsView(searchTerm, searchBy, latestFilters);
   };
 
-  const handleStatusChange = () => {
-    updateAllApplicationsView(searchTerm, searchBy, appliedFilters);
-  };
+  const handleStatusChange = (id, options) => refreshCard(id, options);
 
   /**
    * Renders the All Applications tab with search and filters.
@@ -431,7 +364,6 @@ export default function AdminApplicationsPage() {
                               onStatusChange={handleStatusChange}
                               showHireAction={true}
                               onHire={() => handleOpenHireModal(app)}
-                              isHighlighted={String(searchParams.get('applicationId') || '') === String(app.id)}
                             />
                           </Box>
                         ))
@@ -463,13 +395,13 @@ export default function AdminApplicationsPage() {
             ready for hiring
           </strong>
         </Typography>
-        {hiringLoading ? (
+        {loading ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
             <CircularProgress />
           </Box>
-        ) : hiringError ? (
+        ) : error ? (
           <Typography color="error" align="center" sx={{ p: 4 }}>
-            Error: {hiringError}
+            Error: {error}
           </Typography>
         ) : hiringApplications.length === 0 ? (
           <Paper sx={{ textAlign: 'center', p: 4 }}>
@@ -494,10 +426,9 @@ export default function AdminApplicationsPage() {
                   currentUser={currentUser}
                   jobPosition={application.jobPosition}
                   application={application}
-                  onStatusChange={() => fetchHiringApplications()}
+                  onStatusChange={handleStatusChange}
                   onHire={() => {handleOpenHireModal(application)}}
                   showHireAction={true}
-                  isHighlighted={String(searchParams.get('applicationId') || '') === String(application.id)}
                 />
               </Box>
             ))}

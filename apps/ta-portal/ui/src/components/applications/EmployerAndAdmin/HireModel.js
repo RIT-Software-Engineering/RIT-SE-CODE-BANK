@@ -72,7 +72,7 @@ export default function HireModal({ application, onClose, onConfirm, isProcessin
             <Box component="span" sx={{ fontWeight: 'bold' }}>Course:</Box> {application.jobPosition.courseCode}-{String(application.jobPosition.sectionNumber).padStart(2, '0')}: {application.jobPosition.course?.name}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            <Box component="span" sx={{ fontWeight: 'bold' }}>Professor:</Box> {application.jobPosition.employer.user.fname} {application.jobPosition.employer.user.lname}
+            <Box component="span" sx={{ fontWeight: 'bold' }}>Professor:</Box> {application.jobPosition.employer ? <>{application.jobPosition.employer.user.fname} {application.jobPosition.employer.user.lname}</> : 'Unassigned'}
           </Typography>
           <Typography variant="body2" color="text.secondary">
             <Box component="span" sx={{ fontWeight: 'bold' }}>Semester:</Box> {application.jobPosition.semesterCode}

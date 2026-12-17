@@ -73,7 +73,7 @@ export default function EditCourseForm({ course, onClose, onUpdateSuccess }) {
             await upsertCourse(finaleData)
 
             showNotification('Course updated successfully!', 'success');
-            if (onUpdateSuccess) onUpdateSuccess();
+            onUpdateSuccess?.(finaleData.courseCode);
             if (onClose) onClose();
         } catch (error) {
             console.error('Failed to update course:', error);

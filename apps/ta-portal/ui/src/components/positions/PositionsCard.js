@@ -88,7 +88,8 @@ export default function PositionsCard({
   onCopy,
   showSendOffer,
   isFavorited = false,
-  onFavoriteToggle
+  onFavoriteToggle,
+  onPositionChange,
 }) {
   const { currentUser, refreshUserProfile } = useAuth();
   const { showNotification } = useNotification();
@@ -136,9 +137,6 @@ export default function PositionsCard({
     return { details: requirements, isOverallEligible, reason: unmetReasons.join(' and ') };
   }, [currentUser, position]);
 
-const sendJob = async () => {
-    console.log('yay')
-  }
 
   const handleApplyClick = async () => {
     if (!position?.semesterCode) {
@@ -234,7 +232,7 @@ const sendJob = async () => {
 
   return (
     <>
-      <Paper elevation={3} sx={(theme) => ({
+      <Paper data-portal-card={position.id} elevation={3} sx={(theme) => ({
         p: { xs: 2, md: 3 }, background: theme.palette.mode === 'dark'
           ? "" : "white"
       })}>
@@ -289,7 +287,7 @@ const sendJob = async () => {
           <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary' }}>
             <Person sx={{ mr: 1 }} />
             <Typography variant="body2">
-              {position.employer.user.fname} {position.employer.user.lname} ({position.employer.user.email})
+              {position.employer ? <>{position.employer.user.fname} {position.employer.user.lname} ({position.employer.user.email})</> : 'Unassigned'}
             </Typography>
           </Box>
           {position.jobSchedules.length!=0&&(
@@ -323,7 +321,7 @@ const sendJob = async () => {
       </Paper>
 
       {isFormOpen && (
-        <EditableApplicationForm user={currentUser} position={position} onClose={() => setIsFormOpen(false)} onApplySuccess={refreshUserProfile} />
+        <EditableApplicationForm user={currentUser} position={position} onClose={() => setIsFormOpen(false)} onApplySuccess={() => onPositionChange(position.id, { profile: refreshUserProfile })} />
       )}
       {isViewingDetails && (
         <ViewablePositionForm position={position} onClose={() => setIsViewingDetails(false)} />
@@ -340,7 +338,7 @@ const sendJob = async () => {
         />
       )}
       {isSendingJob && (
-        <SendPositionModal position={position} onClose={() => setIsSendingJob(false)} onSendSuccess={sendJob} user={currentUser} />
+        <SendPositionModal position={position} onClose={() => setIsSendingJob(false)} onSendSuccess={() => onPositionChange(position.id)} user={currentUser} />
       )}
 
       <ConfirmationModal

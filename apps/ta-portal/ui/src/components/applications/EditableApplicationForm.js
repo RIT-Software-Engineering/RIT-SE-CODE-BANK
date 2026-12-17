@@ -125,9 +125,9 @@ export default function EditableApplicationForm({ user, position, onClose, onApp
                 await applyForJobPosition(applicationDetails);
             }
 
-            onApplySuccess();
             showNotification('Application submitted successfully.', 'success');
             onClose();
+            onApplySuccess();
         } catch (err) {
             console.error("Submission failed:", err);
             showNotification(err.message || 'Failed to submit application.', 'error');

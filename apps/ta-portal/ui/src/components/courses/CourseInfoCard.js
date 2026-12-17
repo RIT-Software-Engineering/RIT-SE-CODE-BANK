@@ -41,7 +41,7 @@ export default function CourseInfoCard({
   if (!courseData) return null;
 
   return (
-    <Paper elevation={2}
+    <Paper data-portal-card={courseData.courseCode} elevation={2}
       sx={(theme) => ({
         p: { xs: 2, md: 3 }, background: theme.palette.mode === 'dark'
           ? ""

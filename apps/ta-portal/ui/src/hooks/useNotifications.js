@@ -1,12 +1,6 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 
 // useNotifications - shared hook for notifications popup + full page
-// - Replace the mock* functions with real fetch() calls to your backend
-// - Expected backend endpoints (per your note):
-//   GET  /api/v1/preferences/:appId/:identifier  -> { notifyEmail, notifySlack }
-//   PUT  /api/v1/preferences/:appId/:identifier  -> updates and returns new prefs
-//   GET  /api/v1/recent/:appId/:identifier      -> [{ id, title, message, timestamp, channel }]
-
 const MOCK_DELAY = 350;
 
 function mockFetchRecent(appId, identifier, limit = 5, page = 0) {
@@ -27,35 +21,59 @@ function mockFetchRecent(appId, identifier, limit = 5, page = 0) {
   });
 }
 
-function mockFetchPreferences(appId, identifier) {
-  return new Promise((res) => {
-    setTimeout(() => {
-      // attempt to persist in localStorage so toggles survive reload in dev
-      try {
-        const key = `prefs:${appId || 'default'}:${identifier || 'me'}`;
-        const raw = globalThis.localStorage?.getItem(key);
-        if (raw) return res(JSON.parse(raw));
-        const prefs = { notifyEmail: true, notifySlack: true };
-        res(prefs);
-      } catch (e) {
-        res({ notifyEmail: true, notifySlack: true });
-      }
-    }, MOCK_DELAY);
-  });
+function preferenceError(response) {
+  if (response.status === 401 || response.status === 403) {
+    return new Error('Please sign in again to manage notification preferences.');
+  }
+  return new Error('Could not update notification preferences. Please try again.');
 }
 
-function mockPutPreferences(appId, identifier, prefs) {
-  return new Promise((res) => {
-    setTimeout(() => {
+export function useEventPreferences(identifier) {
+  const [events, setEvents] = useState(null);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState('');
+  const url = process.env.NEXT_PUBLIC_BACKEND_URL + process.env.NEXT_PUBLIC_API_EXTENSION +
+    '/notifications/event-preferences?expectedUser=' + encodeURIComponent(identifier);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
       try {
-        const key = `prefs:${appId || 'default'}:${identifier || 'me'}`;
-        globalThis.localStorage?.setItem(key, JSON.stringify(prefs));
-      } catch (e) {
-        // ignore
+        const response = await fetch(url, { credentials: 'include', signal: controller.signal });
+        if (!response.ok) throw preferenceError(response);
+        setEvents(await response.json());
+      } catch (err) {
+        if (!controller.signal.aborted) setError(err.message);
+      } finally {
+        if (!controller.signal.aborted) setBusy(false);
       }
-      res(prefs);
-    }, MOCK_DELAY);
-  });
+    }
+    load();
+    return () => controller.abort();
+  }, [url]);
+
+  async function updateEvent(key, enabled) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setEvents({ ...events, [key]: enabled });
+    try {
+      const response = await fetch(url, {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [key]: enabled }),
+      });
+      if (!response.ok) throw preferenceError(response);
+      setEvents(await response.json());
+    } catch (err) {
+      setEvents(events);
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return { events, busy, error, updateEvent };
 }
 
 export default function useNotifications({ appId = 'ta-portal', identifier = 'current-user' } = {}) {
@@ -69,90 +87,56 @@ export default function useNotifications({ appId = 'ta-portal', identifier = 'cu
   const [loadingRecent, setLoadingRecent] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [page, setPage] = useState(0);
+  const [preferenceErrorMessage, setPreferenceErrorMessage] = useState('');
+  const preferenceUrl = BASE_API_URL + '/notifications/preferences/' +
+    encodeURIComponent(appId) + '/' + encodeURIComponent(identifier);
   const inFlightUpdate = useRef(false);
 
-  useEffect(() => {
-    // Skip API calls if no valid identifier
-    if (!identifier || identifier === '__skip__') {
-      return;
-    }
-    loadPreferences();
-    // loadRecent(); // Disabled - notification history feature removed
-  }, [appId, identifier]);
-
-
-  
-  async function loadPreferences() {
+  const loadPreferences = useCallback(async () => {
     setLoadingPrefs(true);
+    setPreferenceErrorMessage('');
     try {
-      try {
-  const r = await fetch(`${BASE_API_URL}/notifications/preferences/${encodeURIComponent(appId)}/${encodeURIComponent(identifier)}`);
-        if (!r.ok) throw new Error(`status ${r.status}`);
-        const json = await r.json();
-        setPrefs(json);
-      } catch (e) {
-        // fallback to mock for dev/offline
-        // warn to make it obvious in console when the proxy is unreachable
-        // (helps distinguish CORS vs network vs server errors)
-        // eslint-disable-next-line no-console
-        console.warn('useNotifications: failed to load preferences from', `${BASE_API_URL}/notifications/preferences/${appId}/${identifier}`, e?.message || e);
-        const json = await mockFetchPreferences(appId, identifier);
-        setPrefs(json);
-      }
+      const response = await fetch(preferenceUrl, { credentials: 'include' });
+      if (!response.ok) throw preferenceError(response);
+      setPrefs(await response.json());
+    } catch (err) {
+      setPreferenceErrorMessage(err.message);
     } finally {
       setLoadingPrefs(false);
     }
-  }
+  }, [preferenceUrl]);
+
+  useEffect(() => {
+    if (identifier && identifier !== '__skip__') loadPreferences();
+  }, [identifier, loadPreferences]);
 
   async function updatePreferences(patch) {
-    // optimistic update: apply locally then send PUT
-    if (inFlightUpdate.current) {
-      // queueing not implemented - for demo we'll ignore concurrent requests
-    }
+    if (inFlightUpdate.current) return;
     inFlightUpdate.current = true;
-  const next = { ...prefs, ...patch };
-  setPrefs(next);
+    setLoadingPrefs(true);
+    setPreferenceErrorMessage('');
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
     try {
-      try {
-    // Only send toggles to the backend; contact fields are managed server-side.
-    const body = { notifyEmail: !!next.notifyEmail, notifySlack: !!next.notifySlack };
-    const r = await fetch(`${BASE_API_URL}/notifications/preferences/${encodeURIComponent(appId)}/${encodeURIComponent(identifier)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-        if (!r.ok) throw new Error(`status ${r.status}`);
-        const resp = await r.json();
-        // notification-service returns { ok: true, preference: { ... } }
-        const canonical = resp.preference || resp;
-        setPrefs(canonical);
-        try {
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('notifications:preferences:updated', { detail: { identifier, prefs: canonical } }));
-          }
-        } catch (err) {
-          /* ignore */
-        }
-
-        return resp.preference || resp;
-      } catch (e) {
-        // fallback to mock and return
-        // eslint-disable-next-line no-console
-        console.warn('useNotifications: failed to update preferences via', `${BASE_API_URL}/notifications/preferences/${appId}/${identifier}`, e?.message || e);
-        const resp = await mockPutPreferences(appId, identifier, next);
-        setPrefs(resp);
-        try {
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('notifications:preferences:updated', { detail: { identifier, prefs: resp } }));
-          }
-        } catch (err) {
-          /* ignore */
-        }
-
-        return resp;
-      }
-    } catch (e) {
-      // rollback on error
-      await loadPreferences();
-      throw e;
+      const response = await fetch(preferenceUrl, {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notifyEmail: !!next.notifyEmail, notifySlack: !!next.notifySlack }),
+      });
+      if (!response.ok) throw preferenceError(response);
+      const data = await response.json();
+      const canonical = data.preference || data;
+      setPrefs(canonical);
+      window.dispatchEvent(new CustomEvent('notifications:preferences:updated', {
+        detail: { identifier, prefs: canonical },
+      }));
+      return canonical;
+    } catch (err) {
+      setPrefs(prefs);
+      setPreferenceErrorMessage(err.message);
     } finally {
       inFlightUpdate.current = false;
+      setLoadingPrefs(false);
     }
   }
 
@@ -165,7 +149,6 @@ export default function useNotifications({ appId = 'ta-portal', identifier = 'cu
         const items = await r.json();
         setRecent((items && Array.isArray(items) ? items.slice(0, limit) : []));
       } catch (e) {
-        // eslint-disable-next-line no-console
         console.warn('useNotifications: failed to load recent from', `${BASE_API_URL}/notifications/recent/${appId}/${identifier}`, e?.message || e);
         const items = await mockFetchRecent(appId, identifier, limit, 0);
         setRecent(items.slice(0, limit));
@@ -188,7 +171,6 @@ export default function useNotifications({ appId = 'ta-portal', identifier = 'cu
         return items;
       } catch (e) {
         // fallback to mock for dev/offline
-        // eslint-disable-next-line no-console
         console.warn('useNotifications: failed to load history from', `${BASE_API_URL}/notifications/recent/${appId}/${identifier}`, e?.message || e);
         const items = await mockFetchRecent(appId, identifier, pageSize, pageToLoad);
         if (pageToLoad === 0) setHistory(items);
@@ -206,6 +188,7 @@ export default function useNotifications({ appId = 'ta-portal', identifier = 'cu
     history,
     prefs,
     loadingPrefs,
+    preferenceErrorMessage,
     loadingRecent,
     loadingHistory,
     loadRecent,

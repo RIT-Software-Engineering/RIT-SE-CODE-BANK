@@ -1,9 +1,13 @@
 // src/components/positions/EmployerAndAdmin/MultiStepForm.js
 'use client';
 
+import { useState } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import EmployerSelect from "./form-components/EmployerSelect";
 import { useForm } from "react-hook-form";
 import MultiStepForm from "./MultiStepForm";
-import { formatTime, convertDisplayTimeToInputValue } from "@/utils/applicationUtils";
+import { convertTimeToUTCISO } from "@/utils/applicationUtils";
+import { loadSchedule } from "@/utils/scheduleUtils";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +31,8 @@ const formatDateToInputValue = (dateString) => {
     return "";
   }
 };
+
+const roomValue = ({ locationType, location }) => locationType === "REMOTE" ? "" : location ?? "";
 
 const newJobTemplate = {
   location: "",
@@ -71,26 +77,31 @@ export default function EditPositionModal({
 }) {
   const isEditMode = !!job && isCopyMode == false;
 
+  const { currentUser } = useAuth();
+  const canAssign = isEditMode && currentUser?.role === 'ADMIN';
+  const [employer, setEmployer] = useState(job?.username ?? null);
+  const assignment = canAssign && employer !== job.username
+    ? { employerUsername: employer, expectedEmployerUsername: job.username }
+    : null;
+
+  const [schedule] = useState(() => loadSchedule(job?.jobSchedules));
   const formMethods = useForm({
     defaultValues: (isEditMode || isCopyMode)
       ? {
         ...job,
+        location: roomValue(job),
         isPublic: job.isPublic ?? true,
         startDate: formatDateToInputValue(job.startDate),
         endDate: formatDateToInputValue(job.endDate),
-        jobSchedules: (job.jobSchedules || []).map((sch) => ({
-          ...sch,
-          startTime: convertDisplayTimeToInputValue(formatTime(sch.startTime)),
-          endTime: convertDisplayTimeToInputValue(formatTime(sch.endTime)),
-        })),
+        jobSchedules: schedule.slots,
       }
       : newJobTemplate,
   });
 
+  const { isDirty } = formMethods.formState;
   const onSubmit = async (data) => {
-    console.log(data)
     try {
-      const payload = { ...data };
+      const payload = { ...data, ...assignment, location: roomValue(data) };
 
       if (payload.jobPositionStatus === 'REJECTED') {
         payload.jobPositionStatus = 'PENDING_APPROVAL';
@@ -105,8 +116,8 @@ export default function EditPositionModal({
       if (Array.isArray(payload.jobSchedules)) {
         payload.jobSchedules = payload.jobSchedules.map((schedule) => ({
           ...schedule,
-          startTime: `1970-01-01T${schedule.startTime}:00.000Z`,
-          endTime: `1970-01-01T${schedule.endTime}:00.000Z`,
+          startTime: convertTimeToUTCISO(schedule.startTime),
+          endTime: convertTimeToUTCISO(schedule.endTime),
         }));
       } else {
         payload.jobSchedules = [];
@@ -133,10 +144,15 @@ export default function EditPositionModal({
       <DialogContent>
         <MultiStepForm
           onSubmit={onSubmit}
+          assignmentOnly={assignment && !isDirty ? () => onSave(assignment) : null}
+          employerField={canAssign && (
+            <EmployerSelect job={job} username={employer} onChange={setEmployer} />
+          )}
           onClose={onClose}
           isEditMode={isEditMode}
           job={job}
           formMethods={formMethods}
+          rounded={schedule.rounded}
         />
       </DialogContent>
     </Dialog>

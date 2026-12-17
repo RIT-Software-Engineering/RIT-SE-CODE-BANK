@@ -29,7 +29,6 @@ export default function ShibbLogin({
     const [error, setError] = useState(null);
     const [selectedUsername, setSelectedUsername] = useState("");
     const router = useRouter();
-    const [user, setUser] = useState(null);
     const { showNotification } = useNotification();
 
     useEffect(() => {
@@ -40,7 +39,8 @@ export default function ShibbLogin({
 
                 // if user isn't logged in then send them to shibboleth to log in
                 if (!authRes.ok) {
-                    window.location.href = `${process.env.NEXT_PUBLIC_AUTH_URL}/login?returnTo=https://apps.se.rit.edu/ta-portal")}`;
+                    window.location.href = `${process.env.NEXT_PUBLIC_AUTH_URL}/login?returnTo=https://apps.se.rit.edu/ta-portal`;
+                    return;
                 }
 
                 // get user data
@@ -59,20 +59,18 @@ export default function ShibbLogin({
                 
                 //if user isn't in our db
                 if (dbRes.status === 404) {
-                    showNotification('User not found in our database. Signing you up now', warning);
+                    showNotification('User not found in our database. Signing you up now', 'warning');
                     // create a profile
                 }
                 // Set user + redirect
-                setUser(dbUser);
-                onLoginSuccess(dbUser, "login");
-                console.log(`${user.role} signed in using Shibboleth.`);
+                await onLoginSuccess(dbUser, "login");
             } catch (err) {
                 console.error("Auth check error:", err);
                 setError("An error occurred during authentication");
             }
         };
         checkAuth();
-    },[]);
+    }, [onLoginSuccess, showNotification]);
 
     // Set a default user from the list when the component loads
     useEffect(() => {

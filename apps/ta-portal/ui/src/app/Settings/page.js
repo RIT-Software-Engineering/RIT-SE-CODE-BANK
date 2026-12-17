@@ -1,20 +1,19 @@
 "use client";
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import useNotifications from '@/hooks/useNotifications';
-import { Box, Container, Paper, Stack, Typography, FormControlLabel, Switch, Divider, Alert, Link } from '@mui/material';
+import useNotifications, { useEventPreferences } from '@/hooks/useNotifications';
+import { Box, Container, Paper, Stack, Typography, FormControlLabel, Switch, Divider, Alert, Link, Button } from '@mui/material';
 
 export default function SettingsPage() {
   const { currentUser } = useAuth();
   const identifier = currentUser?.username;
 
-  // Don't initialize the hook at all if no user is logged in
   const hookResult = useNotifications({
     appId: 'ta-portal',
     identifier: identifier || '__skip__' // Special value to prevent API calls
   });
 
-  const { prefs, loadPreferences, updatePreferences, loadingPrefs } = hookResult;
+  const { prefs, preferenceErrorMessage, loadPreferences, updatePreferences, loadingPrefs } = hookResult;
   const [slackStatus, setSlackStatus] = useState({ inWorkspace: false, loading: true });
   const [showSlackUrl, setShowSlackUrl] = useState(true);
   const SLACK_WORKSPACE_URL = process.env.NEXT_PUBLIC_SLACK_WORKSPACE_URL || 'https://join.slack.com/t/seappdevelopm-rbk8535/shared_invite/zt-3kidmp7af-47tG2jUHffAJA7bp4W_4nA';
@@ -40,7 +39,7 @@ export default function SettingsPage() {
     }
 
     fetchSlackUrlFeature();
-  }, [currentUser?.username]);
+  }, [BASE_API_URL, DATABASE_API_EXTENSION, identifier]);
 
   useEffect(() => {
     if (!currentUser?.email) return;
@@ -61,7 +60,7 @@ export default function SettingsPage() {
     }
 
     checkSlackStatus();
-  }, [currentUser?.email, identifier]);
+  }, [BASE_API_URL, currentUser?.email, identifier]);
 
   return (
     <Container maxWidth="md" sx={{ py: 4 }}>
@@ -73,6 +72,11 @@ export default function SettingsPage() {
           <Typography variant="body2" color="text.secondary">
             Choose how you want to receive notifications. Email destinations are predetermined by your account.
           </Typography>
+          {preferenceErrorMessage && (
+            <Alert severity="error" action={<Button color="inherit" onClick={loadPreferences}>Retry</Button>}>
+              {preferenceErrorMessage}
+            </Alert>
+          )}
           <Divider />
           <Box sx={{ display: 'flex', gap: 3, alignItems: 'center', flexWrap: 'wrap' }}>
             <FormControlLabel
@@ -81,7 +85,7 @@ export default function SettingsPage() {
                 <Switch
                   checked={!!prefs.notifyEmail}
                   onChange={() => updatePreferences({ notifyEmail: !prefs.notifyEmail })}
-                  disabled={loadingPrefs}
+                  disabled={!identifier || loadingPrefs || !!preferenceErrorMessage}
                 />
               }
               label="Email"
@@ -95,7 +99,7 @@ export default function SettingsPage() {
                     (slackStatus.inWorkspace ?? false)
                   }
                   onChange={() => updatePreferences({ notifySlack: !prefs.notifySlack })}
-                  disabled={loadingPrefs || slackStatus.loading || !slackStatus.inWorkspace}
+                  disabled={!identifier || loadingPrefs || !!preferenceErrorMessage || slackStatus.loading || !slackStatus.inWorkspace}
                 />
               }
               label="Slack"
@@ -117,11 +121,71 @@ export default function SettingsPage() {
               )}
             </Alert>
           )}
+          {identifier && currentUser.role !== 'GUEST' && (
+            <EventPreferences key={identifier} identifier={identifier} role={currentUser.role} />
+          )}
           <Typography variant="caption" color="text.secondary">
             Changes save automatically.
           </Typography>
         </Stack>
       </Paper>
     </Container>
+  );
+}
+
+function EventPreferences({ identifier, role }) {
+  const { events, busy, error, updateEvent } = useEventPreferences(identifier);
+  const owner = role === 'EMPLOYER' || role === 'ADMIN';
+  const groups = {
+    Applications: {
+      APPLICATION_SUBMITTED: owner ? 'New application received' : 'Application submitted',
+      APPLICATION_INTERVIEW: 'Interview updates',
+      APPLICATION_ON_HOLD: 'Application placed on hold',
+      APPLICATION_REJECTED: 'Application rejected',
+      APPLICATION_INACTIVE: 'Application marked inactive',
+    },
+    'Offers and hiring': {
+      OFFER_EXTENDED: owner ? 'Job offer sent' : 'Job offer received',
+      OFFER_ACCEPTED: 'Job offer accepted',
+      OFFER_DECLINED: 'Job offer declined',
+      APPLICATION_HIRED: 'Hiring confirmation',
+    },
+    Positions: {
+      POSITION_EDITED: 'Position details updated',
+      POSITION_APPROVED: 'Position approved',
+      POSITION_EMPLOYER_ASSIGNED: 'Assigned to a position',
+      POSITION_EMPLOYER_REMOVED: 'Removed from a position',
+    },
+  };
+
+  return (
+    <>
+      <Divider />
+      <Typography variant="h6">Notification events</Typography>
+      <Typography variant="body2" color="text.secondary">
+        Turning off an event stops both email and Slack notifications for it.
+      </Typography>
+      {error && <Alert severity="error">{error}</Alert>}
+      {busy && !events && <Typography role="status">Loading notification events?</Typography>}
+      {Object.entries(groups).map(([title, labels]) => {
+        const keys = Object.keys(labels).filter(key => typeof events?.[key] === 'boolean');
+        if (!keys.length) return null;
+        return (
+          <Stack key={title} role="group" aria-label={title}>
+            <Typography variant="subtitle2" color="text.secondary">{title}</Typography>
+            {keys.map(key => (
+              <FormControlLabel
+                key={key}
+                sx={{ m: 0, justifyContent: 'space-between' }}
+                labelPlacement="start"
+                label={labels[key]}
+                control={<Switch checked={events[key]} disabled={busy}
+                  onChange={(_, checked) => updateEvent(key, checked)} />}
+              />
+            ))}
+          </Stack>
+        );
+      })}
+    </>
   );
 }

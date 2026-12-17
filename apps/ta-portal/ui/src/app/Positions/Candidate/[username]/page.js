@@ -1,6 +1,8 @@
 // src/app/Positions/Candidate/[username]/page.js
 "use client";
 
+import { useNotification } from '@/contexts/NotificationContext';
+import useCardInteraction from '@/hooks/useCardInteraction';
 import React, {
   useEffect,
   useCallback,
@@ -50,11 +52,11 @@ function CandidatePositionsContent() {
   // Core hooks for component references and authentication context.
   const filterRef = useRef();
   const { currentUser } = useAuth();
+  const username = currentUser?.username;
+  const role = currentUser?.role;
 
   // State for managing position data, loading, and errors.
   const [openPositions, setOpenPositions] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
 
   // State for search and filter functionality.
   const [searchTerm, setSearchTerm] = useState("");
@@ -75,72 +77,75 @@ function CandidatePositionsContent() {
     return initialState;
   };
 
-const [favoritePositionIds, setFavoritePositionIds] = useState([]);
-const [favoritesLoading, setFavoritesLoading] = useState(true);
-const pendingFavorites = useRef(new Set());
+  const [favoritePositionIds, setFavoritePositionIds] = useState([]);
+  const [favoritesLoading, setFavoritesLoading] = useState(true);
+  const { showNotification } = useNotification();
+  const pendingFavorites = useRef(new Set());
 
-useEffect(() => {
-  let cancelled = false;
+  useEffect(() => {
+    let cancelled = false;
 
-  setFavoritePositionIds([]);
-  setFavoritesLoading(true);
+    setFavoritePositionIds([]);
+    setFavoritesLoading(true);
 
-  if (!currentUser || currentUser.role !== "CANDIDATE") {
-    return;
-  }
+    if (!username || role !== "CANDIDATE") {
+      return;
+    }
 
-  const loadFavorites = async () => {
+    const loadFavorites = async () => {
+      try {
+        const ids = await getCandidateFavorites(username);
+
+        if (!cancelled) {
+          setFavoritePositionIds(ids);
+        }
+      } catch (error) {
+        console.error("Failed to load favorites:", error);
+      } finally {
+        if (!cancelled) {
+          setFavoritesLoading(false);
+        }
+      }
+    };
+
+    loadFavorites();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [username, role]);
+
+  const handleFavoriteChange = async (positionId, checked) => {
+    if (
+      !currentUser ||
+      favoritesLoading ||
+      pendingFavorites.current.has(positionId)
+    ) {
+      return;
+    }
+
+    pendingFavorites.current.add(positionId);
+
     try {
-      const ids = await getCandidateFavorites(currentUser.username);
+      await setCandidateFavorite(
+        currentUser.username,
+        positionId,
+        checked
+      );
 
-      if (!cancelled) {
-        setFavoritePositionIds(ids);
-      }
+      refreshCard(positionId, { local: true });
+      showNotification(checked ? 'Position added to favorites.' : 'Position removed from favorites.', 'success');
+      setFavoritePositionIds((previous) =>
+        checked
+          ? [...new Set([...previous, positionId])]
+          : previous.filter((id) => id !== positionId)
+      );
     } catch (error) {
-      console.error("Failed to load favorites:", error);
+      showNotification(error.message || 'Failed to save favorite.', 'error');
     } finally {
-      if (!cancelled) {
-        setFavoritesLoading(false);
-      }
+      pendingFavorites.current.delete(positionId);
     }
   };
-
-  loadFavorites();
-
-  return () => {
-    cancelled = true;
-  };
-}, [currentUser?.username, currentUser?.role]);
-
-const handleFavoriteChange = async (positionId, checked) => {
-  if (
-    !currentUser ||
-    favoritesLoading ||
-    pendingFavorites.current.has(positionId)
-  ) {
-    return;
-  }
-
-  pendingFavorites.current.add(positionId);
-
-  try {
-    await setCandidateFavorite(
-      currentUser.username,
-      positionId,
-      checked
-    );
-
-    setFavoritePositionIds((previous) =>
-      checked
-        ? [...new Set([...previous, positionId])]
-        : previous.filter((id) => id !== positionId)
-    );
-  } catch (error) {
-    console.error("Failed to save favorite:", error);
-  } finally {
-    pendingFavorites.current.delete(positionId);
-  }
-};
 
   const onlyFavorites = appliedFilters.favorited?.includes("Favorited");
 
@@ -188,45 +193,24 @@ const handleFavoriteChange = async (positionId, checked) => {
    * @param {string} currentSearch - The current search term.
    * @param {object} currentFilters - The currently applied filters.
    */
-  const fetchData = useCallback(
-    async (currentSearch, currentFilters) => {
-      // Ensure the user is a logged-in candidate before fetching data.
-      if (!currentUser || currentUser.role !== "CANDIDATE") return;
-
-      setIsLoading(true);
-      setError(null);
-      try {
-        const data = await getOpenJobPositions(currentSearch, currentFilters, currentUser.username);
-
-        // Process positions to convert grade requirement enums to human-readable strings.
-        const processedPositions = (data || []).map((position) => {
-          if (position.gradeRequirement && gradeEnumToStringValue[position.gradeRequirement]) {
-            return {
-              ...position,
-              gradeRequirement: gradeEnumToStringValue[position.gradeRequirement],
-            };
-          }
-          return position;
-        });
-
-        setOpenPositions(processedPositions);
-      } catch (err) {
-        console.error("Failed to fetch positions:", err);
-        setError("Failed to load positions. Please try again later.");
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [currentUser]
-  );
+  const readPositions = useCallback(async (currentSearch, currentFilters) => {
+    if (!username) return;
+    const data = await getOpenJobPositions(currentSearch, currentFilters, username);
+    const positions = (data || []).map(position => ({
+      ...position,
+      gradeRequirement: gradeEnumToStringValue[position.gradeRequirement] ?? position.gradeRequirement,
+    }));
+    return () => setOpenPositions(positions);
+  }, [username]);
+  const { load: fetchData, loading: isLoading, error, refreshCard } = useCardInteraction(readPositions);
 
   // Effect to trigger the initial data fetch when the component mounts or the user changes.
   useEffect(() => {
-    if (currentUser && filterConfig.length > 0) {
+    if (username && filterConfig.length > 0 && currentUser?.role === 'CANDIDATE') {
       const initialFilters = createInitialState(filterConfig);
       fetchData("", initialFilters);
     }
-  }, [currentUser, filterConfig, fetchData]);
+  }, [username, currentUser?.role, filterConfig, fetchData]);
 
   /**
    * Handles the form submission for a search, triggering a data fetch.
@@ -285,7 +269,7 @@ const handleFavoriteChange = async (positionId, checked) => {
     }
 
     // Show a message if no positions match the current filters.
-    if (openPositions.length === 0) {
+    if (visiblePositions.length === 0) {
       return (
         <Paper sx={{ textAlign: 'center', p: 4, mt: 2 }}>
           <Typography variant="h6">No Positions Found</Typography>
@@ -296,7 +280,8 @@ const handleFavoriteChange = async (positionId, checked) => {
     // Render the list of position cards.
     return visiblePositions.map((position, index) => (
       <PositionsCard
-        key={position.id || index}
+        key={position.id}
+        onPositionChange={refreshCard}
         position={position}
         index={index}
         // Actions like edit, approve, and tracker are not applicable in the candidate view.

@@ -1,6 +1,7 @@
 // src/app/Positions/Admin/[username]/page.js
 "use client";
 
+import useCardInteraction from '@/hooks/useCardInteraction';
 import React, {
   useEffect,
   useCallback,
@@ -65,8 +66,6 @@ export default function AdminPositions() {
   ];
 
   // General state for loading, errors, and search/filter functionality.
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [appliedFilters, setAppliedFilters] = useState({});
   const [filterConfig, setFilterConfig] = useState([]);
@@ -145,34 +144,21 @@ export default function AdminPositions() {
    * @param {string} currentSearch - The current search term.
    * @param {object} currentFilters - The currently applied filters.
    */
-  const fetchData = useCallback(async (tabIndex, currentSearch, currentFilters) => {
-    if (!currentUser) return;
-    setIsLoading(true);
-    setError(null);
-    const tabId = tabs[tabIndex].id;
-
-    try {
-      let data;
-      data = await getAllPositions(currentSearch, currentFilters);
-      setAllPositions(data);
-
-    } catch (err) {
-      console.error(`Failed to fetch data for tab ${tabId}:`, err);
-      setError(`Failed to load positions. Please try again later.`);
-    } finally {
-      setIsLoading(false);
-    }
-    // Disabling exhaustive-deps because `tabs` is a stable, locally defined array.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser]);
+  const username = currentUser?.username;
+  const readPositions = useCallback(async (_tabIndex, currentSearch, currentFilters) => {
+    if (!username) return;
+    const data = await getAllPositions(currentSearch, currentFilters, { inline: true });
+    return () => setAllPositions(data);
+  }, [username]);
+  const { load: fetchData, loading: isLoading, error, refreshCard } = useCardInteraction(readPositions);
 
   // Effect to trigger the initial data fetch when the component mounts or the active tab changes.
   useEffect(() => {
-    if (currentUser && filterConfig.length > 0) {
+    if (username && filterConfig.length > 0) {
       const initialFilters = createInitialState(filterConfig);
       fetchData(activeTab, "", initialFilters);
     }
-  }, [currentUser, filterConfig, activeTab, fetchData]);
+  }, [username, filterConfig, activeTab, fetchData]);
 
   // Redirect if feature is disabled
   useEffect(() => {
@@ -229,7 +215,6 @@ export default function AdminPositions() {
    * @param {number} newTabIndex - The index of the newly selected tab.
    */
   const handleTabChange = (event, newTabIndex) => {
-    setIsLoading(true);
     setSearchTerm("");
     const initialFilters = createInitialState(filterConfig);
     setAppliedFilters(initialFilters);
@@ -324,15 +309,11 @@ export default function AdminPositions() {
         };
         // New positions are set to 'OPEN' by default.
         const finalPositionData = { ...positionData, jobPositionStatus: 'OPEN' };
-        await createPosition(finalPositionData, employerData);
+        const created = await createPosition(finalPositionData, employerData);
         showNotification('Position created successfully!', 'success');
         closeModalImmediately();
 
-        // Refresh the data grid after creation.
-        setSearchTerm("");
-        const initialFilters = createInitialState(filterConfig);
-        setAppliedFilters(initialFilters);
-        fetchData(activeTab, "", initialFilters);
+        await refreshCard(created.id, { created: true });
 
       } catch (err) {
         console.error("Failed to create job position:", err);
@@ -397,11 +378,7 @@ export default function AdminPositions() {
         showNotification('Position updated successfully!', 'success');
       }
 
-      // Refresh the data grid after the action is complete.
-      setSearchTerm("");
-      const initialFilters = createInitialState(filterConfig);
-      setAppliedFilters(initialFilters);
-      fetchData(activeTab, "", initialFilters);
+      await refreshCard(context.jobId);
 
     } catch (err) {
       console.log(err)
@@ -453,6 +430,7 @@ export default function AdminPositions() {
     return positions.map((position) => (
       <PositionsCard
         key={position.id}
+        onPositionChange={refreshCard}
         position={position}
         onEdit={handleOpenModal}
         onApprove={(jobId) => handleStatusUpdate(jobId, 'OPEN')}

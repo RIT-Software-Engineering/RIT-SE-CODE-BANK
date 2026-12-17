@@ -13,7 +13,7 @@ const DATABASE_API_EXTENSION = process.env.NEXT_PUBLIC_DATABASE_API_EXTENSION;
  * @returns {Promise<any>} A promise that resolves to the JSON body of the response.
  * @throws {Error} Throws an error with a message from the API or a generic status error.
  */
-async function handleApiResponse(response) {
+async function handleApiResponse(response, { inline = false } = {}) {
   if (!response.ok) {
     const errorBody = await response
       .json()
@@ -26,6 +26,9 @@ async function handleApiResponse(response) {
       errorBody.error ||
       errorBody.message ||
       `HTTP error! status: ${response.status}`;
+
+    // Card workflows preserve the current view and show errors where the action began.
+    if (inline) throw new Error(errorMessage);
 
     sessionStorage.setItem(
       "errorDetails",
@@ -76,6 +79,7 @@ export async function authenticateUser(username, password) {
     headers: {
       "Content-Type": "application/json",
     },
+    credentials: "include",
     body: JSON.stringify({ username, password }),
   });
   return handleApiResponse(response);
@@ -198,7 +202,7 @@ export async function getUser(Username) {
  * @param {string} Username - The username of the user whose profile is being fetched.
  * @returns {Promise<object>} A promise that resolves to the detailed user profile data.
  */
-export async function getUserProfile(Username) {
+export async function getUserProfile(Username, options) {
   if (!Username) {
     throw new Error("A Username is required to fetch a user profile.");
   }
@@ -211,8 +215,8 @@ export async function getUserProfile(Username) {
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/user-profile/${Username}`;
   console.log(`Fetching user profile from: ${url}`);
 
-  const response = await fetch(url);
-  return handleApiResponse(response);
+  const response = await fetch(url, { credentials: "include" });
+  return handleApiResponse(response, options);
 }
 
 /**
@@ -228,7 +232,8 @@ export async function createCandidateProfile(candidateData) {
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/candidate-profile`;
   console.log(`Creating candidate profile at: ${url}`);
 
-  const response = await fetch(url, {
+  const response = await fetch(url + "?signIn=true", {
+    credentials: "include",
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -255,6 +260,7 @@ export async function updateCandidateProfile(candidateData) {
   console.log(`Updating candidate profile at: ${url}`);
 
   const response = await fetch(url, {
+    credentials: "include",
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
@@ -277,7 +283,8 @@ export async function createEmployerProfile(employerData) {
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/employer-profile`;
   console.log(`Creating employer profile at: ${url}`);
 
-  const response = await fetch(url, {
+  const response = await fetch(url + "?signIn=true", {
+    credentials: "include",
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -304,6 +311,7 @@ export async function updateEmployerProfile(employerData) {
   console.log(`Updating employer profile at: ${url}`);
 
   const response = await fetch(url, {
+    credentials: "include",
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
@@ -343,8 +351,8 @@ export async function getOpenJobPositions(
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/positions/open?${params.toString()}`;
   console.log(`Searching from: ${url}`);
 
-  const response = await fetch(url);
-  return handleApiResponse(response);
+  const response = await fetch(url, { credentials: "include" });
+  return handleApiResponse(response, { inline: true });
 }
 
 /**
@@ -379,8 +387,8 @@ export async function getPositionsByOwner(
 
   console.log(`Fetching owned positions from: ${url}`);
 
-  const response = await fetch(url);
-  return handleApiResponse(response);
+  const response = await fetch(url, { credentials: "include" });
+  return handleApiResponse(response, { inline: true });
 }
 
 /**
@@ -389,7 +397,7 @@ export async function getPositionsByOwner(
  * @param {object} [appliedFilters={}] - An object of filters to apply.
  * @returns {Promise<Array>} A promise that resolves to an array of all job positions.
  */
-export async function getAllPositions(searchTerm = "", appliedFilters = {}) {
+export async function getAllPositions(searchTerm = "", appliedFilters = {}, options) {
   if (!BASE_API_URL || !DATABASE_API_EXTENSION) {
     throw new Error(
       "Backend API URL components are not defined. Check your .env.local file."
@@ -403,8 +411,8 @@ export async function getAllPositions(searchTerm = "", appliedFilters = {}) {
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/positions?${params.toString()}`;
   console.log(`Fetching all positions from: ${url}`);
 
-  const response = await fetch(url);
-  return handleApiResponse(response);
+  const response = await fetch(url, { credentials: "include" });
+  return handleApiResponse(response, options);
 }
 
 /**
@@ -424,6 +432,7 @@ export async function createPosition(positionData, employerData) {
   console.log(`Creating position at: ${url}`);
 
   const response = await fetch(url, {
+    credentials: "include",
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -431,7 +440,7 @@ export async function createPosition(positionData, employerData) {
     body: JSON.stringify({ positionData, employerData }),
   });
 
-  return handleApiResponse(response);
+  return handleApiResponse(response, { inline: true });
 }
 
 /**
@@ -451,6 +460,7 @@ export async function updatePosition(jobID, positionData, commentData) {
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/positions/${jobID}`;
   console.log(`Updating position at: ${url}`);
   const response = await fetch(url, {
+    credentials: "include",
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
@@ -458,7 +468,7 @@ export async function updatePosition(jobID, positionData, commentData) {
     body: JSON.stringify({ positionData, commentData }),
   });
 
-  return handleApiResponse(response);
+  return handleApiResponse(response, { inline: true });
 }
 
 /**
@@ -484,6 +494,7 @@ export async function updatePositionStatus(jobID, status, commentData) {
   console.log(`Updating status for job ${jobID} at: ${url}`);
 
   const response = await fetch(url, {
+    credentials: "include",
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
@@ -491,7 +502,7 @@ export async function updatePositionStatus(jobID, status, commentData) {
     body: JSON.stringify({ status, commentData }),
   });
 
-  return handleApiResponse(response);
+  return handleApiResponse(response, { inline: true });
 }
 
 /**
@@ -511,8 +522,8 @@ export async function checkJobPositionIsFull(jobPositionId) {
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/positions/${jobPositionId}/is-full`;
   console.log(`Checking if job position is full at: ${url}`);
 
-  const response = await fetch(url);
-  return handleApiResponse(response);
+  const response = await fetch(url, { credentials: "include" });
+  return handleApiResponse(response, { inline: true });
 }
 
 // ====================================================================================
@@ -540,7 +551,7 @@ export async function applyForJobPosition(jobPositionApplicationData) {
     },
     body: JSON.stringify(jobPositionApplicationData),
   });
-  return handleApiResponse(response);
+  return handleApiResponse(response, { inline: true });
 }
 
 /** sends an offer to a candidate
@@ -556,13 +567,14 @@ export async function sendOfferToCandidate(jobPositionApplicationData) {
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/send-position`;
   console.log(`Send job and offer to student at: ${url}`);
   const response = await fetch(url, {
+    credentials: "include",
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
     body: JSON.stringify(jobPositionApplicationData),
   });
-  return handleApiResponse(response);
+  return handleApiResponse(response, { inline: true });
 }
 
 /**
@@ -584,7 +596,7 @@ export async function applyForJobPositionWithNewUploads(
     body: jobPositionApplicationData,
   });
 
-  return handleApiResponse(response);
+  return handleApiResponse(response, { inline: true });
 }
 
 /**
@@ -613,8 +625,8 @@ export async function getCandidateApplicationsAsCandidate(
     candidateUsername: candidateUsername,
   });
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/applications/candidate?${params.toString()}`;
-  const response = await fetch(url);
-  return handleApiResponse(response);
+  const response = await fetch(url, { credentials: "include" });
+  return handleApiResponse(response, { inline: true });
 }
 
 /**
@@ -646,8 +658,8 @@ export async function getCandidateApplicationsAsEmployer(
     employerUsername: employerUsername,
   });
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/applications/employer?${params.toString()}`;
-  const response = await fetch(url);
-  return handleApiResponse(response);
+  const response = await fetch(url, { credentials: "include" });
+  return handleApiResponse(response, { inline: true });
 }
 
 /**
@@ -663,8 +675,8 @@ export async function getCandidateApplicationsAsAdmin() {
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/applications/admin`;
   console.log(`Fetching admin applications from: ${url}`);
 
-  const response = await fetch(url);
-  return handleApiResponse(response);
+  const response = await fetch(url, { credentials: "include" });
+  return handleApiResponse(response, { inline: true });
 }
 
 /**
@@ -698,8 +710,8 @@ export async function getAllApplicationsForAdmin(search = '', searchType = 'cour
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/applications/admin/all?${params.toString()}`;
   console.log(`Fetching all applications for admin from: ${url}`);
 
-  const response = await fetch(url);
-  return handleApiResponse(response);
+  const response = await fetch(url, { credentials: "include" });
+  return handleApiResponse(response, { inline: true });
 }
 
 /**
@@ -736,6 +748,7 @@ export async function updateCandidateApplicationStatus(
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/applications/${applicationId}`;
   console.log(`Updating application status at: ${url}`);
   const response = await fetch(url, {
+    credentials: "include",
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
@@ -746,7 +759,7 @@ export async function updateCandidateApplicationStatus(
       comments: comments,
     }),
   });
-  return handleApiResponse(response);
+  return handleApiResponse(response, { inline: true });
 }
 
 /**
@@ -772,10 +785,11 @@ export async function deleteApplication(candidateUsername, jobPositionId) {
   console.log(`Deleting application at: ${url}`);
 
   const response = await fetch(url, {
+    credentials: "include",
     method: "DELETE",
   });
 
-  return handleApiResponse(response);
+  return handleApiResponse(response, { inline: true });
 }
 
 // ====================================================================================
@@ -791,6 +805,7 @@ export async function deleteApplication(candidateUsername, jobPositionId) {
 export async function setApplicationNote(applicationId,newNote) {
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/applications/notes/${applicationId}`;
   const response = await fetch(url, {
+    credentials: "include",
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
@@ -799,7 +814,7 @@ export async function setApplicationNote(applicationId,newNote) {
       newNote
     }),
   });
-  return handleApiResponse(response);
+  return handleApiResponse(response, { inline: true });
 }
 
 /**
@@ -810,9 +825,10 @@ export async function setApplicationNote(applicationId,newNote) {
 export async function getApplicationNote(applicationId){
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/applications/notes/${applicationId}`;
   const response = await fetch(url, {
+    credentials: "include",
     method: "GET",
   });
-  return handleApiResponse(response);
+  return handleApiResponse(response, { inline: true });
 }
 
 // ====================================================================================
@@ -854,6 +870,7 @@ export async function hireCandidate(
   console.log(`Hiring candidate via: ${url}`);
 
   const response = await fetch(url, {
+    credentials: "include",
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -866,7 +883,7 @@ export async function hireCandidate(
     }),
   });
 
-  return handleApiResponse(response);
+  return handleApiResponse(response, { inline: true });
 }
 
 /**
@@ -892,8 +909,8 @@ export async function getCandidateHiredStatus(candidateUsername, semestercode) {
     );
   }
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/candidate/${candidateUsername}/hired-status?semesterCode=${semestercode}`;
-  const response = await fetch(url);
-  return handleApiResponse(response);
+  const response = await fetch(url, { credentials: "include" });
+  return handleApiResponse(response, { inline: true });
 }
 
 /**
@@ -916,6 +933,7 @@ export async function terminateEmployee(username) {
   console.log(`Terminating employee at: ${url}`);
 
   const response = await fetch(url, {
+    credentials: "include",
     method: "PUT",
   });
 
@@ -935,6 +953,7 @@ export async function getResumeById(resumeId) {
   console.log(`Getting candidate resume with id: ${resumeId}`)
 
   const response = await fetch(url, {
+    credentials: "include",
     method: "GET",
   });
 
@@ -985,6 +1004,7 @@ export async function getCoverLetterById(coverLetterId) {
   console.log(`Getting candidate cover letter with id: ${coverLetterId}`)
 
   const response = await fetch(url, {
+    credentials: "include",
     method: "GET",
   });
 
@@ -1111,6 +1131,7 @@ export async function deleteResume(resumeId) {
   console.log(`Deleting resume at: ${url}`);
 
   const response = await fetch(url, {
+    credentials: "include",
     method: "DELETE",
   });
   return handleApiResponse(response);
@@ -1135,6 +1156,7 @@ export async function upsertTimecard(timecardData) {
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/upsert-timecard`;
 
   const response = await fetch(url, {
+    credentials: "include",
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -1159,6 +1181,7 @@ export async function getAllTimecardsForJob(jobPositionHistoryId) {
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/timecard/all/${jobPositionHistoryId}`;
 
   const response = await fetch(url, {
+    credentials: "include",
     method: "GET",
     headers: {
       "Content-Type": "application/json",
@@ -1178,7 +1201,7 @@ export async function fetchAdminViewData() {
 
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/timecard/admin/all`;
 
-  const response = await fetch(url);
+  const response = await fetch(url, { credentials: "include" });
   return handleApiResponse(response);
 }
 
@@ -1200,7 +1223,7 @@ export async function fetchEmployerViewData(employerUsername) {
 
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/timecard/employer/${employerUsername}`;
 
-  const response = await fetch(url);
+  const response = await fetch(url, { credentials: "include" });
   return handleApiResponse(response);
 }
 
@@ -1212,7 +1235,7 @@ export async function fetchEmployerViewData(employerUsername) {
  * Retrieves a list of all available courses.
  * @returns {Promise<Array>} A promise that resolves to an array of course objects.
  */
-export async function getAllCourses() {
+export async function getAllCourses(options) {
   if (!BASE_API_URL || !DATABASE_API_EXTENSION) {
     throw new Error(
       "Backend API URL components (NEXT_PUBLIC_BASE_API_URL, NEXT_PUBLIC_DATABASE_API_EXTENSION) are not defined. Check your .env.local file."
@@ -1222,7 +1245,7 @@ export async function getAllCourses() {
   console.log(`Fetching from: ${url}`);
 
   const response = await fetch(url);
-  return handleApiResponse(response);
+  return handleApiResponse(response, options);
 }
 
 /**
@@ -1319,7 +1342,7 @@ export async function getComments(tableName, foreignKey) {
   const url = `${BASE_API_URL}${DATABASE_API_EXTENSION}/comments?tableName=${tableName}&foreignKey=${foreignKey}`;
   console.log(`Fetching comments at: ${url}`);
 
-  const response = await fetch(url);
+  const response = await fetch(url, { credentials: "include" });
   return handleApiResponse(response);
 }
   export async function getCandidateFavorites(username) {
@@ -1328,7 +1351,7 @@ export async function getComments(tableName, foreignKey) {
       encodeURIComponent(username);
 
     const response = await fetch(url, { cache: "no-store" });
-    return handleApiResponse(response);
+    return handleApiResponse(response, { inline: true });
   }
 
   export async function setCandidateFavorite(username, positionId, checked) {
@@ -1337,8 +1360,48 @@ export async function getComments(tableName, foreignKey) {
       `${encodeURIComponent(username)}/${encodeURIComponent(positionId)}`;
 
     const response = await fetch(url, {
+    credentials: "include",
       method: checked ? "PUT" : "DELETE",
     });
 
-    return handleApiResponse(response);
+    return handleApiResponse(response, { inline: true });
   }
+export async function startPortalSession(username) {
+  const response = await fetch(BASE_API_URL + DATABASE_API_EXTENSION + '/session', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username }),
+  });
+  if (!response.ok) throw new Error('Unable to verify the portal session');
+}
+
+// Keep errors inside the editor so failed requests never discard form input.
+async function resourceRequest(path = '', method = 'GET', body) {
+  const response = await fetch(BASE_API_URL + DATABASE_API_EXTENSION + '/resources' + path, {
+    method, credentials: 'include', cache: 'no-store',
+    ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) {
+    const message = response.status === 401 ? 'Please sign in again to manage resources.' :
+      data?.error || 'Unable to access resources. Please try again.';
+    throw Object.assign(new Error(message), { status: response.status });
+  }
+  return data;
+}
+
+export const getPublishedResources = () => resourceRequest();
+export const getResourceDraft = () => resourceRequest('/draft');
+export const saveResourceDraft = (revision, content, confirmedIds) =>
+  resourceRequest('/draft', 'PUT', { revision, content, confirmedIds });
+export const discardResourceDraft = revision => resourceRequest('/draft', 'DELETE', { revision });
+export const publishResourceDraft = (revision, confirmedIds) =>
+  resourceRequest('/publish', 'POST', { revision, confirmedIds });
+
+export async function getAssignableEmployers() {
+  const response = await fetch(BASE_API_URL + DATABASE_API_EXTENSION + '/employers/assignable', {
+    credentials: 'include', cache: 'no-store',
+  });
+  return handleApiResponse(response, { inline: true });
+}

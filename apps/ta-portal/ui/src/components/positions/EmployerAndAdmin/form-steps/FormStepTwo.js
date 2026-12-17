@@ -1,7 +1,7 @@
 // src/components/positions/EmployerAndAdmin/form-steps/FormStepTwo.js
 'use client';
 
-import { Controller } from "react-hook-form";
+import { Controller, useWatch } from "react-hook-form";
 import GradeSelector from "../../../common/fields/GradeSelector";
 import PrerequisiteCheckboxes from "../form-components/PrerequisiteCheckboxes";
 import {
@@ -21,16 +21,19 @@ import {
  * Includes fields for:
  * - Prerequisites (PrerequisiteCheckboxes)
  * - Minimum grade requirement (GradeSelector)
- * - Location (TextField)
- * - Location type (Select)
+ * - Instruction Mode (Select)
+ * - Room (optional TextField)
  * - Max TA's (TextField)
  *
  * @prop {function} register - The register function from react-hook-form.
+ * @prop {function} setValue - Updates the room when Remote is selected.
  * @prop {object} control - The control object from react-hook-form.
  * @prop {object} errors - The errors object from react-hook-form.
  * @returns {ReactNode} The form step component.
  */
-export default function FormStepTwo({ register, control, errors }) {
+export default function FormStepTwo({ register, control, errors, setValue }) {
+  const mode = useWatch({ control, name: "locationType" });
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <PrerequisiteCheckboxes register={register} control={control} />
@@ -65,40 +68,55 @@ export default function FormStepTwo({ register, control, errors }) {
         )}
       />
 
-      <TextField
-        fullWidth
-        id="location"
-        label="Location"
-        {...register("location")}
-        error={!!errors.location}
-        helperText={errors.location?.message}
-        sx={(theme) => ({
-            "& .MuiOutlinedInput-root": {
-              backgroundColor:
-                theme.palette.mode === "dark"
-                  ? ""
-                  : "white",
-            }
-          })}
-      />
-
       <FormControl fullWidth>
-        
-        <InputLabel id="locationType-label">Location Type</InputLabel>
-        <Select
-          labelId="locationType-label"
-          id="locationType"
-          label="Location Type"
-          {...register("locationType")}
-          defaultValue="INPERSON"
-          sx={(theme)=>({ background: theme.palette.mode === 'dark'
-                    ? "" : "white" })}
-        >
-          <MenuItem value="REMOTE">Remote</MenuItem>
-          <MenuItem value="HYBRID">Hybrid</MenuItem>
-          <MenuItem value="INPERSON">In-Person</MenuItem>
-        </Select>
+        <InputLabel id="locationType-label">Instruction Mode</InputLabel>
+        <Controller
+          name="locationType"
+          control={control}
+          render={({ field }) => (
+            <Select
+              {...field}
+              labelId="locationType-label"
+              id="locationType"
+              label="Instruction Mode"
+              onChange={(event) => {
+                field.onChange(event);
+                if (event.target.value === "REMOTE") {
+                  setValue("location", "", { shouldDirty: true });
+                }
+              }}
+              sx={(theme) => ({ background: theme.palette.mode === "dark" ? "" : "white" })}
+            >
+              <MenuItem value="REMOTE">Remote</MenuItem>
+              <MenuItem value="HYBRID">Hybrid</MenuItem>
+              <MenuItem value="INPERSON">In-Person</MenuItem>
+            </Select>
+          )}
+        />
       </FormControl>
+
+      <Controller
+        name="location"
+        control={control}
+        render={({ field, fieldState }) => (
+          <TextField
+            {...field}
+            fullWidth
+            id="location"
+            label="Room"
+            placeholder="e.g., GOL-1400"
+            slotProps={{ inputLabel: { shrink: true } }}
+            disabled={mode === "REMOTE"}
+            error={!!fieldState.error}
+            helperText={fieldState.error?.message}
+            sx={(theme) => ({
+              "& .MuiOutlinedInput-root": {
+                backgroundColor: theme.palette.mode === "dark" ? "" : "white",
+              },
+            })}
+          />
+        )}
+      />
 
       <TextField
         fullWidth

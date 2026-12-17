@@ -1,6 +1,7 @@
 // components/Profile/ProfileInfoCard.js
 'use client';
 
+import { getMadeOffers, getOffersToMake, isMadeOffer, remainingOffers } from '@/utils/offerCounts';
 import React, { useState } from 'react';
 import EditButton from '../common/buttons/EditButton';
 import {
@@ -54,109 +55,37 @@ export default function ProfileInfoCard({
 
 
   const yearLevel = profileData.candidate?.graduateStatus === "GRADUATE" ? "Graduate" : profileData.candidate?.year;
-  const getOffersToMake = (positions) => {
-    let offers = 0;
-    positions.forEach((position) => {
-      if (position.jobPositionStatus === "OPEN") {
-        offers = offers + position.maxTAs
-        if (position.jobPositionApplicationHistory.length > 0) {
-          position.jobPositionApplicationHistory.map((application) => {
-            if (application.jobApplicationStatus === "HIRED" || application.jobApplicationStatus === "ACCEPTED_OFFER" || application.jobApplicationStatus === "PENDING_OFFER") {
-              offers = offers - 1;
-            }
-          });
-        }
-      };
-    });
-    return offers;
-  };
-  const getMadeOffers = (positions) => {
-    let offers = 0;
-    positions.forEach((position) => {
-      if (position.jobPositionApplicationHistory.length > 0) {
-        position.jobPositionApplicationHistory.map((application) => {
-          if (application.jobApplicationStatus === "HIRED" || application.jobApplicationStatus === "ACCEPTED_OFFER" || application.jobApplicationStatus === "PENDING_OFFER") {
-            offers = offers + 1;
-          }
-        });
-      }
-    });
-    return offers;
-  };
 
-  const renderOffersToMakeModalContent = (positions) => {
-    if (getOffersToMake(positions) == 0) {
+  const renderOffersToMakeModalContent = (positions = []) => {
+    const open = positions.filter(position => position.jobPositionStatus === "OPEN");
+    if (!open.length) return <Box>No open positions.</Box>;
+    return open.map(position => {
+      const offers = remainingOffers(position);
+      const made = getMadeOffers([position]);
       return (
-        <Box>
-          Congrats you have made all your offers!
-        </Box>
-      )
-    }
-    return positions.map((position) => {
-      if (position.jobPositionStatus == "OPEN") {
-        let offers = 0;
-        let offers_made = 0;
-        offers = offers + position.maxTAs
-        if (position.jobPositionApplicationHistory.length > 0) {
-          position.jobPositionApplicationHistory.forEach((application) => {
-            if (application.jobApplicationStatus == "HIRED" || application.jobApplicationStatus == "ACCEPTED_OFFER" || application.jobApplicationStatus == "PENDING_OFFER") {
-              offers = offers - 1;
-            }
-          });
-          offers_made = position.maxTAs - offers;
-          return (
-            <Paper key={position.id} elevation={3} sx={{ p: { xs: 2, md: 3 } }}>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
-                <Box flexGrow={1}>
-                  <Typography variant="h2" component="h2" gutterBottom>
-                    {position.course.name}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace', bgcolor: 'action.hover', px: 1, py: 0.5, borderRadius: 1, display: 'inline-block' }}>
-                    {position.id}
-                  </Typography>
-                  <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary', mt: 1 }}>
-                    <Typography variant="body2">
-                      Offers to Make: {offers}
-                    </Typography>
-                  </Box>
-                  <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary', mt: 1 }}>
-                    <Typography variant="body2">
-                      Offers Made: {offers_made}
-                    </Typography>
-                  </Box>
-                </Box>
+        <Paper key={position.id} elevation={3} sx={{ p: { xs: 2, md: 3 } }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
+            <Box flexGrow={1}>
+              <Typography variant="h2" component="h2" gutterBottom>
+                {position.course.name}
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace', bgcolor: 'action.hover', px: 1, py: 0.5, borderRadius: 1, display: 'inline-block' }}>
+                {position.id}
+              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary', mt: 1 }}>
+                <Typography variant="body2">
+                  Offers to Make: {offers}
+                </Typography>
               </Box>
-            </Paper>
-          );
-        }
-        else {
-          offers_made = position.maxTAs - offers;
-          return (
-            <Paper key={position.id} elevation={3} sx={{ p: { xs: 2, md: 3 } }}>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
-                <Box flexGrow={1}>
-                  <Typography variant="h2" component="h2" gutterBottom>
-                    {position.course.name}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace', bgcolor: 'action.hover', px: 1, py: 0.5, borderRadius: 1, display: 'inline-block' }}>
-                    {position.id}
-                  </Typography>
-                  <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary', mt: 1 }}>
-                    <Typography variant="body2">
-                      Offers to Make: {offers}
-                    </Typography>
-                  </Box>
-                  <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary', mt: 1 }}>
-                    <Typography variant="body2">
-                      Offers Made: {offers_made}
-                    </Typography>
-                  </Box>
-                </Box>
+              <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary', mt: 1 }}>
+                <Typography variant="body2">
+                  Offers Made: {made}
+                </Typography>
               </Box>
-            </Paper>
-          );
-        }
-      };
+            </Box>
+          </Box>
+        </Paper>
+      );
     });
   };
 
@@ -164,12 +93,7 @@ export default function ProfileInfoCard({
     return positions.flatMap((position) => {
       if (position.jobPositionApplicationHistory.length > 0) {
         return position.jobPositionApplicationHistory
-          .filter(
-            (application) =>
-              application.jobApplicationStatus === "HIRED" ||
-              application.jobApplicationStatus === "ACCEPTED_OFFER" ||
-              application.jobApplicationStatus === "PENDING_OFFER"
-          )
+          .filter(isMadeOffer)
           .map((application) => (
             <ApplicationCard
               currentUser={currentUser}

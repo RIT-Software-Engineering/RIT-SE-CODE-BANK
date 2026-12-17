@@ -5,7 +5,75 @@
 // =============================================================================
 
 const router = require("express").Router();
+const { prisma } = require("../database/prisma");
+const { requireSession, requireOwner, requireAdmin, startSession, externalLogin, logout } = require('../middleware/authenticateUser');
 const path = require("path");
+
+function requireManager(getUsername) {
+  return (req, res, next) => {
+    const username = getUsername(req);
+    if (!username || typeof username !== 'string') return res.sendStatus(400);
+    if (req.user.role === 'ADMIN' || (req.user.role === 'EMPLOYER' && req.user.username === username)) return next();
+    return res.sendStatus(403);
+  };
+}
+
+async function requireApplicationAccess(req, res, next) {
+  const rawId = req.params.applicationId ?? req.params.id;
+  if (!/^\d+$/.test(rawId)) return res.sendStatus(400);
+  const id = Number(rawId);
+  if (!Number.isSafeInteger(id)) return res.sendStatus(400);
+  if (req.user.role === 'ADMIN') return next();
+  try {
+    const application = await prisma.jobPositionApplicationHistory.findUnique({
+      where: { id }, select: { username: true, jobApplicationStatus: true, jobPosition: { select: { username: true } } },
+    });
+    if (req.user.role === 'EMPLOYER' && application?.jobPosition.username === req.user.username) return next();
+    if (req.params.id && application?.username === req.user.username &&
+        application.jobApplicationStatus === 'PENDING_OFFER' &&
+        ['ACCEPTED_OFFER', 'DECLINED_OFFER'].includes(req.body.status)) return next();
+    return res.sendStatus(403);
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function canReadDocument(user, document, field) {
+  if (user.role === 'ADMIN' || user.username === document.username) return true;
+  if (user.role !== 'EMPLOYER') return false;
+  return prisma.jobPositionApplicationHistory.findFirst({
+    where: { [field]: document.id, jobPosition: { username: user.username } },
+    select: { id: true },
+  });
+}
+
+async function requireTimecardAccess(req, res, next) {
+  if (req.user.role === 'ADMIN') return next();
+  if (req.method === 'GET' && !/^\d+$/.test(req.params.jobPositionHistoryId)) return res.sendStatus(400);
+  const id = Number(req.params.jobPositionHistoryId ?? req.body.jobPositionHistoryId);
+  if (!Number.isSafeInteger(id)) return res.sendStatus(400);
+  try {
+    const history = await prisma.jobPositionHistory.findUnique({
+      where: { id }, select: { employee: { select: { username: true } }, jobPosition: { select: { username: true } } },
+    });
+    if (history?.employee.username === req.user.username ||
+        (req.method === 'GET' && req.user.role === 'EMPLOYER' && history?.jobPosition.username === req.user.username)) return next();
+    return res.sendStatus(403);
+  } catch (error) {
+    next(error);
+  }
+}
+
+router.get('/employers/assignable', requireSession, requireAdmin, async (req, res, next) => {
+  try {
+    res.json(await getAssignableEmployers());
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/session', externalLogin);
+router.post('/logout', logout);
 const fs = require("fs");
 const multer = require("multer");
 
@@ -15,10 +83,12 @@ const { getAllFeatureFlags, updateFeatureFlag, FEATURES } = require("../config/f
 // Import all necessary database query functions.
 const {
   createJobPosition,
+  getPublishedResources, getResourceDraft, changeResourceDraft,
   updateJobPosition,
   updateJobPositionStatus,
   getOpenJobPositions,
   getJobPositionsByOwner,
+  getAssignableEmployers,
   getAllJobPositions,
   getAllUsers,
   getAllCourses,
@@ -142,13 +212,18 @@ const upload = multer({
 /**
  * @route   GET /ta-portal-api/db/positions
  * @desc    Searches all job positions, or retrieves all if no queries are provided.
- * @access  Public (Admins get more powerful filtering on the frontend)
+ * @access  Administrators, or employers checking existing position IDs
  * @query   {string} [searchTerm] - Optional search term.
  * @query   {string} [filters] - Optional URL-encoded JSON string of filter criteria.
  * @returns {Array} An array of all matching job position objects.
  */
-router.get("/positions", async (req, res) => {
+router.get("/positions", requireSession, async (req, res) => {
   try {
+    if (req.user.role === 'EMPLOYER') {
+      // The creation form only needs existing IDs to detect duplicates.
+      return res.json(await prisma.jobPosition.findMany({ select: { id: true } }));
+    }
+    if (req.user.role !== 'ADMIN') return res.sendStatus(403);
     const { searchTerm } = req.query;
     let filters = {};
 
@@ -210,7 +285,7 @@ router.get("/positions/open", async (req, res) => {
  * @query   {string} [filters] - Optional URL-encoded JSON string of filter criteria.
  * @returns {Array} An array of matching job position objects.
  */
-router.get("/positions/owner/:username", async (req, res) => {
+router.get("/positions/owner/:username", requireSession, requireManager(req => req.params.username), async (req, res) => {
   try {
     const { username } = req.params;
     const { searchTerm } = req.query;
@@ -241,7 +316,7 @@ router.get("/positions/owner/:username", async (req, res) => {
  * @body    {Object} employerData - An object containing employer details.
  * @returns {Object} The newly created job position object.
  */
-router.post("/positions", async (req, res) => {
+router.post("/positions", requireSession, async (req, res) => {
   try {
     // Expect the request body to contain the two required data objects
     const { positionData, employerData } = req.body;
@@ -251,6 +326,7 @@ router.post("/positions", async (req, res) => {
       return res.status(400).json({ error: "Request body must contain 'positionData' and 'employerData' objects." });
     }
 
+    if (!['ADMIN', 'EMPLOYER'].includes(req.user.role) || employerData.username !== req.user.username) return res.sendStatus(403);
     const newPosition = await createJobPosition(positionData, employerData);
     res.status(201).json(newPosition);
 
@@ -270,13 +346,13 @@ router.post("/positions", async (req, res) => {
 /**
  * @route   PUT /ta-portal-api/db/positions/:id
  * @desc    Updates an existing job position record.
- * @access  Public
+ * @access  Administrator or current employer
  * @param   {string} id - The ID of the job position to update.
  * @body    {Object} positionData - An object containing updated job position details.
  * @body    {Object} commentData - An object containing updated comment details.
  * @returns {Object} The updated job position object.
  */
-router.put("/positions/:id", async (req, res) => {
+router.put("/positions/:id", requireSession, async (req, res) => {
   try {
     // Get the job ID from the URL parameters
     const { id } = req.params;
@@ -285,17 +361,15 @@ router.put("/positions/:id", async (req, res) => {
     const { positionData, commentData } = req.body;
 
     // Validation
-    if (!positionData || !commentData) {
+    if (!positionData || typeof positionData !== "object" || !commentData) {
       return res.status(400).json({ error: "Request body must contain 'positionData' and 'commentData' objects." });
     }
 
-    const updatedPosition = await updateJobPosition(id, positionData, commentData);
+    const updatedPosition = await updateJobPosition(id, positionData, commentData, req.user);
     res.status(200).json(updatedPosition);
 
   } catch (error) {
-    if (error.statusCode === 400) {
-      return res.status(400).json({ error: error.message });
-    }
+    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error(`Error in PUT /positions/${req.params.id} route:`, error);
     res.status(500).json({ error: "Failed to update position." });
   }
@@ -304,13 +378,13 @@ router.put("/positions/:id", async (req, res) => {
 /**
  * @route   PUT /ta-portal-api/db/positions/:id/status
  * @desc    Updates only the status of a specific job position.
- * @access  Public (should be protected by auth middleware)
+ * @access  Administrator or current employer
  * @param   {string} id - The ID of the job position to update.
  * @body    {string} status - The new status for the job position.
  * @body    {Object} commentData - An object containing comment details.
  * @returns {Object} The updated job position object.
  */
-router.put("/positions/:id/status", async (req, res) => {
+router.put("/positions/:id/status", requireSession, async (req, res) => {
   try {
     const { id } = req.params;
     const { status, commentData } = req.body;
@@ -319,10 +393,11 @@ router.put("/positions/:id/status", async (req, res) => {
       return res.status(400).json({ error: "Request body must contain 'status' and 'commentData'." });
     }
 
-    const updatedPosition = await updateJobPositionStatus(id, status, commentData);
+    const updatedPosition = await updateJobPositionStatus(id, status, commentData, req.user);
     res.status(200).json(updatedPosition);
 
   } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
     console.error(`Error in PUT /positions/${req.params.id}/status route:`, error);
     res.status(500).json({ error: "Failed to update position status." });
   }
@@ -432,9 +507,13 @@ router.post(
  * @access  Public
  * @body    {object} jobPositionApplicationData - The application details.
  */
-router.post('/send-position', async (req, res) => {
+router.post('/send-position', requireSession, async (req, res) => {
   try {
     const applicationDetails = req.body;
+    if (req.user.role !== 'ADMIN' && (req.user.role !== 'EMPLOYER' ||
+        typeof applicationDetails.jobPositionId !== 'string' || !await prisma.jobPosition.findFirst({
+          where: { id: applicationDetails.jobPositionId, username: req.user.username },
+        }))) return res.sendStatus(403);
     const application = await sendOfferToCandidate(applicationDetails);
     res.status(201).json(application);
   } catch (error) {
@@ -450,7 +529,7 @@ router.post('/send-position', async (req, res) => {
  * @param   {string} username - The username of the candidate.
  * @query   {string} jobPositionId - The ID of the job position.
  */
-router.delete('/applications/:username', async (req, res) => {
+router.delete('/applications/:username', requireSession, async (req, res) => {
   try {
     const { jobPositionId } = req.query;
     if (!jobPositionId) {
@@ -458,6 +537,7 @@ router.delete('/applications/:username', async (req, res) => {
     }
 
     // Get the application details
+    if (req.user.role !== 'ADMIN' && req.user.username !== req.params.username) return res.sendStatus(403);
     const application = await getCandidateApplication(req.params.username, jobPositionId);
     // Delete the cover letter file if it exists
     if (application.coverLetterId) {
@@ -500,7 +580,7 @@ router.delete('/applications/:username', async (req, res) => {
  * @route   GET /applications/notes/:applicationId
  * @desc    Retrieves the stored application note. Returns an empty string if the entry does not exist.
  */
-router.get('/applications/notes/:applicationId', async (req, res) => {
+router.get('/applications/notes/:applicationId', requireSession, requireApplicationAccess, async (req, res) => {
   try {
     const { applicationId } = req.params;
     const note = await getApplicationNote(parseInt(applicationId, 10));
@@ -515,7 +595,7 @@ router.get('/applications/notes/:applicationId', async (req, res) => {
  * @route   PUT /applications/notes/:applicationId
  * @desc    Sets the application note for the application. Creates a new entry if one does not exist.
  */
-router.put('/applications/notes/:applicationId', async (req, res) => {
+router.put('/applications/notes/:applicationId', requireSession, requireApplicationAccess, async (req, res) => {
   try {
     const { applicationId } = req.params;
     const { newNote } = req.body;
@@ -564,7 +644,7 @@ router.get('/candidate/:username/hired-status', async (req, res) => {
  * @body    {string} status - The new status of the application.
  * @body    {string} comments - The comments associated with the update.
  */
-router.put('/applications/:id', async (req, res) => {
+router.put('/applications/:id', requireSession, requireApplicationAccess, async (req, res) => {
   try {
     const { id } = req.params;
     const { status, comments, author } = req.body;
@@ -612,10 +692,11 @@ router.put('/applications/:id', async (req, res) => {
  * @query   {string} [filters] - A JSON string of filter criteria.
  * @query   {string} [candidateUsername] - The Username of the candidate for eligibility checks.
  */
-router.get('/applications/candidate', async (req, res) => {
+router.get('/applications/candidate', requireSession, async (req, res) => {
   try {
     const { searchTerm, filters: filtersString, candidateUsername } = req.query;
     const filters = filtersString ? JSON.parse(filtersString) : {};
+    if (req.user.role !== 'ADMIN' && req.user.username !== candidateUsername) return res.sendStatus(403);
     const applications = await getCandidateApplications(
       searchTerm,
       filters,
@@ -636,7 +717,7 @@ router.get('/applications/candidate', async (req, res) => {
  * @query   {string} [filters] - A JSON string of filter criteria.
  * @query   {string} [employerUsername] - The Username of the employer for eligibility checks.
  */
-router.get('/applications/employer', async (req, res) => {
+router.get('/applications/employer', requireSession, requireManager(req => req.query.employerUsername), async (req, res) => {
   try {
     const { searchTerm, searchBy, filters: filtersString, employerUsername } = req.query;
     const filters = filtersString ? JSON.parse(filtersString) : {};
@@ -681,7 +762,7 @@ router.get('/semester-codes', async (req, res) => {
  * @access  Public (should be protected by admin auth middleware)
  * @returns {Array} An array of application objects with job position and resume details.
  */
-router.get("/applications/admin", async (req, res) => {
+router.get("/applications/admin", requireSession, requireAdmin, async (req, res) => {
   try {
     const applications = await getCandidateApplicationsAsAdmin();
     res.status(200).json(applications);
@@ -703,7 +784,7 @@ router.get("/applications/admin", async (req, res) => {
  * @query   {string} hasApplications - Filter positions with/without applications ("yes", "no").
  * @returns {Array} An array of job positions with their application history.
  */
-router.get("/applications/admin/all", async (req, res) => {
+router.get("/applications/admin/all", requireSession, requireAdmin, async (req, res) => {
   try {
     const { search = '', searchType = 'course', status, level, semester, hasApplications } = req.query;
 
@@ -765,7 +846,7 @@ router.get("/positions/:id/is-full", async (req, res) => {
  * @body    {Object} messageData - Comment data for the hiring action.
  * @returns {Object} The updated application record.
  */
-router.post("/hire", async (req, res) => {
+router.post("/hire", requireSession, requireAdmin, async (req, res) => {
   try {
     const { candidateUsername, applicationId, jobPositionId, messageData } = req.body;
 
@@ -940,8 +1021,12 @@ router.get('/user/:username', async (req, res) => {
 router.post('/login', async (req, res) => {
   const { username, password } = req.body;
   try {
+    if (typeof username !== 'string' || !username || typeof password !== 'string' || !password) {
+      return res.status(400).json({ error: 'Username and password required' });
+    }
     const user = await authenticateUser(username, password);
     if (user) {
+      if (process.env.LOGIN_MODE?.toLowerCase() !== 'shibb') startSession(req, res, user.username);
       res.status(200).json(user);
     } else {
       res.status(401).json({ error: 'Invalid username or password.' });
@@ -985,9 +1070,15 @@ router.post('/reset-password', async (req, res) => {
  * @access  Public
  * @param   {string} username - The user's unique identifier.
  */
-router.get('/user-profile/:username', async (req, res) => {
+router.get('/user-profile/:username', requireSession, async (req, res) => {
   try {
     const user = await getUserProfile(req.params.username);
+    if (user && req.user.role !== 'ADMIN' && req.user.username !== req.params.username) {
+      if (req.user.role !== 'EMPLOYER' || !user.candidate) return res.sendStatus(403);
+      // Direct offer lookup doesn't grant access to unrelated applications or employment.
+      const { major, year, courseHistory } = user.candidate;
+      user.candidate = { major, year, courseHistory };
+    }
     res.status(200).json(user);
   } catch (error) {
     console.error(`Error in /user-profile/${req.params.username} route:`, error);
@@ -1012,6 +1103,7 @@ router.post('/candidate-profile', async (req, res) => {
     }
 
     const newProfile = await createCandidateProfile(candidateData);
+    if (newProfile?.username && req.query.signIn === 'true') startSession(req, res, newProfile.username);
     res.status(201).json(newProfile); // 201 Created is the standard status for success
   } catch (error) {
     console.error("Error in POST /candidate-profile route:", error);
@@ -1031,9 +1123,10 @@ router.post('/candidate-profile', async (req, res) => {
  * @param   {string} username - The unique identifier of the user to update.
  * @body    {object} candidateData - The profile data fields to be updated.
  */
-router.put('/candidate-profile/:username', async (req, res) => {
+router.put('/candidate-profile/:username', requireSession, async (req, res) => {
   try {
-    // Combine the Username from the URL with the update data from the body
+    if (req.user.role !== 'ADMIN' && (req.params.username !== req.user.username ||
+        (req.body.role !== undefined && req.body.role !== req.user.role))) return res.sendStatus(403);
     const dataToUpdate = { ...req.body, username: req.params.username };
 
     const updatedProfile = await updateCandidateProfile(dataToUpdate);
@@ -1053,6 +1146,7 @@ router.put('/candidate-profile/:username', async (req, res) => {
 router.post("/employer-profile", async (req, res) => {
   try {
     const newProfile = await createEmployerProfile(req.body);
+    if (newProfile?.username && req.query.signIn === 'true') startSession(req, res, newProfile.username);
     res.status(201).json(newProfile);
   } catch (error) {
     console.error("Error in POST /employer-profile route:", error);
@@ -1071,9 +1165,10 @@ router.post("/employer-profile", async (req, res) => {
  * @param   {string} username - The unique identifier of the user to update.
  * @body    {object} employerData - The profile data fields to be updated.
  */
-router.put("/employer-profile/:username", async (req, res) => {
+router.put("/employer-profile/:username", requireSession, async (req, res) => {
   try {
-    // Combine the Username from the URL with the update data from the body
+    if (req.user.role !== 'ADMIN' && (req.params.username !== req.user.username ||
+        (req.body.role !== undefined && req.body.role !== req.user.role))) return res.sendStatus(403);
     const dataToUpdate = { ...req.body, username: req.params.username };
 
     const updatedProfile = await updateEmployerProfile(dataToUpdate);
@@ -1090,7 +1185,7 @@ router.put("/employer-profile/:username", async (req, res) => {
  * @access  Public
  * @param   {number} username - The employee's username.
  */
-router.put('/terminate-employee/:username', async (req, res) => {
+router.put('/terminate-employee/:username', requireSession, requireAdmin, async (req, res) => {
   try {
 
     const result = await terminateEmployee(req.params.username);
@@ -1152,7 +1247,7 @@ router.post('/resume', upload.single('resumeFile'), async (req, res) => {
  * @desc    Retrieves the resume with the matching id
  * @access  Public
  */
-router.get('/resume/:resumeId', async (req, res) => {
+router.get('/resume/:resumeId', requireSession, async (req, res) => {
     try{
       console.log("Attempt to get resume with id",req.params.resumeId);
       const resumeEntry = await getResumeById(parseInt(req.params.resumeId));
@@ -1161,6 +1256,7 @@ router.get('/resume/:resumeId', async (req, res) => {
         return res.status(404).json({error: 'Resume with given ID cannot be found in database.'});
       }
 
+      if (!await canReadDocument(req.user, resumeEntry, 'resumeId')) return res.sendStatus(403);
       const filePath = path.join(resumeStoragePath,resumeEntry.resumeURL);
 
       if(!fs.existsSync(filePath)){
@@ -1181,7 +1277,7 @@ router.get('/resume/:resumeId', async (req, res) => {
  * @desc    Retrieves the coverletter with the matching id
  * @access  Public
  */
-router.get('/cover-letter/:coverLetterId', async (req, res) => {
+router.get('/cover-letter/:coverLetterId', requireSession, async (req, res) => {
     try{
       const coverLetterEntry = await getCoverLetterById(parseInt(req.params.coverLetterId));
 
@@ -1189,6 +1285,7 @@ router.get('/cover-letter/:coverLetterId', async (req, res) => {
         return res.status(404).json({error: 'Cover letter with given ID cannot be found in database.'});
       }
 
+      if (!await canReadDocument(req.user, coverLetterEntry, 'coverLetterId')) return res.sendStatus(403);
       const filePath = path.join(coverLetterStoragePath,coverLetterEntry.coverLetterURL);
 
       if(!fs.existsSync(filePath)){
@@ -1361,10 +1458,33 @@ router.get('/courses', async (req, res) => {
  * @desc    Retrieves comments for a specific table and foreign key.
  * @access  Public
  */
-router.get('/comments', async (req, res) => {
+router.get('/comments', requireSession, async (req, res) => {
   try {
     const tableName = req.query.tableName;
     const foreignKey = req.query.foreignKey;
+    if (typeof foreignKey !== 'string') return res.sendStatus(400);
+    if (req.user.role !== 'ADMIN') {
+      const { username, role } = req.user;
+      if (tableName === 'JobPositionApplicationHistory') {
+        if (!/^\d+$/.test(foreignKey)) return res.sendStatus(400);
+        const application = await prisma.jobPositionApplicationHistory.findFirst({
+          where: { id: Number(foreignKey), OR: [
+            { username }, ...(role === 'EMPLOYER' ? [{ jobPosition: { username } }] : []),
+          ] },
+          select: { id: true },
+        });
+        if (!application) return res.sendStatus(403);
+      } else if (tableName === 'JobPosition') {
+        const position = await prisma.jobPosition.findFirst({
+          where: { id: foreignKey, OR: [
+            { username }, { username: { not: null }, isPublic: true, jobPositionStatus: 'OPEN' },
+            { jobPositionApplicationHistory: { some: { username } } },
+          ] },
+          select: { id: true },
+        });
+        if (!position) return res.sendStatus(403);
+      } else return res.sendStatus(403);
+    }
     const comments = await getComments(tableName, foreignKey);
     res.status(200).json(comments);
   } catch (error) {
@@ -1399,7 +1519,7 @@ router.post("/upsert-course", async (req, res) => {
  * @desc    Creates or updates an employee's weekly timecard with daily entries.
  * @access  Public
  */
-router.post("/upsert-timecard", async (req, res) => {
+router.post("/upsert-timecard", requireSession, requireTimecardAccess, async (req, res) => {
   try {
     const timecardData = req.body;
     // Basic validation to ensure the required data is present.
@@ -1419,7 +1539,7 @@ router.post("/upsert-timecard", async (req, res) => {
  * @desc    Retrieves all timecards for a specific job position history.
  * @access  Public
  */
-router.get('/timecard/all/:jobPositionHistoryId', async (req, res) => {
+router.get('/timecard/all/:jobPositionHistoryId', requireSession, requireTimecardAccess, async (req, res) => {
     try {
         const { jobPositionHistoryId } = req.params;
         if (!jobPositionHistoryId) {
@@ -1441,7 +1561,7 @@ router.get('/timecard/all/:jobPositionHistoryId', async (req, res) => {
  * @route   GET /ta-portal-api/db/timecard/admin/all
  * @desc    Retrieves all timecards for the admin view.
  */
-router.get("/timecard/admin/all", async (req, res) => {
+router.get("/timecard/admin/all", requireSession, requireAdmin, async (req, res) => {
     try {
       const allTimecards = await fetchAdminViewData();
       res.status(200).json(allTimecards);
@@ -1456,7 +1576,7 @@ router.get("/timecard/admin/all", async (req, res) => {
  * @desc    Retrieves all timecards for a specific employer's employees.
  * @param   {string} employerUsername - The RIT username of the employer.
  */
-router.get("/timecard/employer/:employerUsername", async (req, res) => {
+router.get("/timecard/employer/:employerUsername", requireSession, requireManager(req => req.params.employerUsername), async (req, res) => {
     try {
       const { employerUsername } = req.params;
       if (!employerUsername) {
@@ -1475,7 +1595,7 @@ router.get("/timecard/employer/:employerUsername", async (req, res) => {
  * @desc    Returns the current user's notification preferences.
  * @access  Public (replace with auth middleware when available)
  */
-router.get("/notifications/preferences", async (req, res) => {
+router.get("/notifications/preferences", requireOwner, async (req, res) => {
   const { username } = req.query;
   if (!username) return res.status(400).json({ error: "Username required" });
   try {
@@ -1493,7 +1613,7 @@ router.get("/notifications/preferences", async (req, res) => {
  * @body    {boolean} notifyEmail
  * @body    {boolean} notifySlack
  */
-router.put("/notifications/preferences", async (req, res) => {
+router.put("/notifications/preferences", requireOwner, async (req, res) => {
   const { username, notifyEmail, notifySlack } = req.body;
   if (!username) return res.status(400).json({ error: "Username required" });
   try {
@@ -1553,6 +1673,29 @@ router.put("/feature-flags/:featureName", async (req, res) => {
     res.status(500).json({ error: "Failed to update feature flag." });
   }
 });
+
+// Resources page. The public response deliberately excludes the shared draft.
+function resourceHandler(action) {
+  return async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      res.json(await action(req.body));
+    } catch (error) {
+      if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+      console.error('Resources request failed:', error.message);
+      res.status(500).json({ error: 'Could not access resources. Please try again.' });
+    }
+  };
+}
+
+router.get('/resources', resourceHandler(getPublishedResources));
+router.get('/resources/draft', requireOwner, requireAdmin, resourceHandler(getResourceDraft));
+router.put('/resources/draft', requireOwner, requireAdmin,
+  resourceHandler(body => changeResourceDraft(body, 'save')));
+router.delete('/resources/draft', requireOwner, requireAdmin,
+  resourceHandler(body => changeResourceDraft(body, 'discard')));
+router.post('/resources/publish', requireOwner, requireAdmin,
+  resourceHandler(body => changeResourceDraft(body, 'publish')));
 
 // =============================================================================
 // EXPORTS

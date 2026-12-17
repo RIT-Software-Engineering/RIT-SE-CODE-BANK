@@ -16,6 +16,7 @@ model User {
   email     String     @unique @db.VarChar(255)
   pronouns  String     @db.Text
   role      Role       @default(GUEST)
+  notificationEventPreferences NotificationEventPreference[]
   candidate Candidate?
   employer  Employer?
 }
@@ -77,6 +78,7 @@ model CoverLetter {
 }
 
 model Employer {
+  isActive     Boolean       @default(true)
   username     String        @id
   department   String        @db.Text
   user         User          @relation(fields: [username], references: [username])
@@ -163,7 +165,7 @@ model JobPosition {
   courseCode                    String                          @db.VarChar(8)
   sectionNumber                 Int
   semesterCode                  Int
-  username                      String
+  username                      String?
   maxTAs                        Int
   jobPositionStatus             JobPositionStatus               @default(PENDING_APPROVAL)
   location                      String                          @db.Text
@@ -174,7 +176,7 @@ model JobPosition {
   startDate                     DateTime
   endDate                       DateTime
   course                        Course                          @relation(fields: [courseCode], references: [courseCode])
-  employer                      Employer                        @relation(fields: [username], references: [username])
+  employer                      Employer?                        @relation(fields: [username], references: [username], onDelete: Restrict, onUpdate: Cascade)
   jobPositionApplicationHistory JobPositionApplicationHistory[]
   jobPositionHistory            JobPositionHistory[]
   jobSchedules                  JobSchedule[]
@@ -295,4 +297,38 @@ enum JobPositionStatus {
   INACTIVE
   PENDING_APPROVAL
   REJECTED
+}
+
+enum NotificationEvent {
+  APPLICATION_SUBMITTED
+  APPLICATION_INTERVIEW
+  APPLICATION_ON_HOLD
+  APPLICATION_REJECTED
+  OFFER_EXTENDED
+  OFFER_ACCEPTED
+  OFFER_DECLINED
+  APPLICATION_HIRED
+  APPLICATION_INACTIVE
+  POSITION_EDITED
+  POSITION_APPROVED
+  POSITION_EMPLOYER_ASSIGNED
+  POSITION_EMPLOYER_REMOVED
+}
+
+model NotificationEventPreference {
+  username String            @db.VarChar(7)
+  event    NotificationEvent
+  enabled  Boolean           @default(true)
+  user     User              @relation(fields: [username], references: [username], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([username, event])
+}
+
+model ResourcePage {
+  id               Int       @id @default(1)
+  publishedContent Json
+  draftContent     Json?
+  revision         Int       @default(0)
+  updatedAt        DateTime  @updatedAt
+  publishedAt      DateTime?
 }

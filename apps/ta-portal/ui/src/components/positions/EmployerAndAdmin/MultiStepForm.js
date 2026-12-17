@@ -37,11 +37,15 @@ const steps = ["Course Details", "Position Logistics", "Schedule"];
  */
 export default function MultiStepForm({
   onSubmit,
+  assignmentOnly,
+  rounded,
+  employerField,
   onClose,
   isEditMode,
   job,
   formMethods,
 }) {
+  const [pending, setPending] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
   const {
     register,
@@ -57,7 +61,7 @@ export default function MultiStepForm({
     event.preventDefault();
     const fieldsByStep = {
       1: ["courseCode", "sectionNumber", "semesterCode"],
-      2: ["location", "locationType", "maxTAs", "gradeRequirement", "courseTakenRequirement"],
+      2: ["locationType", "location", "maxTAs", "gradeRequirement", "courseTakenRequirement"],
     };
 
     const fieldsToValidate = fieldsByStep[currentStep];
@@ -83,7 +87,11 @@ export default function MultiStepForm({
   }, [isEditMode]);
 
   return (
-    <Box component="form" onSubmit={handleSubmit(onSubmit)} noValidate>
+    <Box component="form" onSubmit={pending ? event => event.preventDefault() : assignmentOnly ? event => {
+      // Assignment alone must also work for legacy positions without schedules.
+      event.preventDefault();
+      assignmentOnly();
+    } : handleSubmit(onSubmit)} noValidate>
       {!isEditMode && (
         <Stepper activeStep={currentStep - 1} alternativeLabel sx={{ mb: 4 }}>
           {steps.map((label) => (
@@ -95,6 +103,7 @@ export default function MultiStepForm({
       )}
 
       {isEditMode && <DisplayField label={"Position ID"} value={job.id} />}
+      {employerField}
       
       <Box sx={{ minHeight: 300, p: 1 }}>
         {currentStep === 1 && !isEditMode && (
@@ -109,13 +118,13 @@ export default function MultiStepForm({
         )}
         {(isEditMode || currentStep === 2) && (
           <Box sx={{ p: 1.5 }}>
-            <FormStepTwo register={register} control={control} errors={errors} />
+            <FormStepTwo setValue={setValue} register={register} control={control} errors={errors} />
           </Box>
         )}
         {/* {isEditMode && <Divider sx={{ mb: 3, visibility: 'hidden'}} />} */}
         {(isEditMode || currentStep === 3) && (
           <Box sx={{ p: 1.5 }}>
-            <FormStepThree register={register} control={control} errors={errors} />
+            <FormStepThree rounded={rounded} onPending={setPending} register={register} control={control} errors={errors} />
           </Box>
         )}
       </Box>
@@ -127,7 +136,7 @@ export default function MultiStepForm({
 
         <Button  variant="outlined" 
           onClick={ (currentStep > 1 && !isEditMode) || currentStep === 3 ? handleBack : onClose }
-          disabled={isSubmitting}
+          disabled={isSubmitting || (pending && !isEditMode)}
           sx={(theme) => ({
             backgroundColor:
               theme.palette.mode === "dark"
@@ -148,7 +157,7 @@ export default function MultiStepForm({
             type="submit"
             variant="contained"
             color="success"
-            disabled={isSubmitting}
+            disabled={isSubmitting || pending}
           >
             {isSubmitting ? <CircularProgress size={24} color="inherit" /> : (isEditMode ? "Save Changes" : "Create Position")}
           </Button>

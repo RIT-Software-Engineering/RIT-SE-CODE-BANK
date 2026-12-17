@@ -183,17 +183,10 @@ const HEADER_LINKS = [
     drawer: false,
   },
   {
-    text: "Notifications",
-    href: "/Settings",
-    icon: <Notifications />,
-    roles: [ROLES.ADMIN],
-    drawer: false,
-  },
-  {
     text: "Settings",
     href: "/Settings",
     icon: <Settings />,
-    roles: [ROLES.CANDIDATE, ROLES.EMPLOYEE, ROLES.EMPLOYER],
+    roles: [ROLES.CANDIDATE, ROLES.EMPLOYEE, ROLES.EMPLOYER, ROLES.ADMIN],
     drawer: false,
   },
 ];

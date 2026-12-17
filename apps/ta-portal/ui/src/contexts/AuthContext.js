@@ -47,16 +47,27 @@ export default function AuthProvider({ children }) {
     try {
       const storedUsername = localStorage.getItem('username');
       if (storedUsername) {
-        const userProfile = await getUserProfile(storedUsername);
+        const userProfile = await getUserProfile(storedUsername, { inline: true });
+        if (localStorage.getItem("username") !== storedUsername) return false;
         setCurrentUser(userProfile);
+        return true;
       }
     } catch (error) {
       console.error("Failed to refresh user profile:", error);
     }
+    return false;
   }, []);
 
   // the logout function to clear the session
   const logout = useCallback(async () => {
+    try {
+      await fetch(process.env.NEXT_PUBLIC_BACKEND_URL + process.env.NEXT_PUBLIC_API_EXTENSION +
+        process.env.NEXT_PUBLIC_DATABASE_API_EXTENSION + '/logout', {
+        method: 'POST', credentials: 'include',
+      });
+    } catch (error) {
+      console.error('Failed to clear portal session:', error);
+    }
     try {
       // Clear Slack session cookies via backend
       const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}${process.env.NEXT_PUBLIC_API_EXTENSION}${process.env.NEXT_PUBLIC_SLACK_API_EXTENSION}/logout`, {

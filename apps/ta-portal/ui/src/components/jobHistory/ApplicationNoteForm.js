@@ -1,5 +1,6 @@
 'use client';
 
+import { useNotification } from '@/contexts/NotificationContext';
 import { useState, useEffect } from 'react';
 import {
   Button,
@@ -28,41 +29,37 @@ import { getApplicationNote, setApplicationNote } from '@/services/db-apis';
  * @param {Number} props.applicationId - Application ID for the desired note
  */
 
-export default function ApplicationNoteForm({ isOpen, onClose, isProcessing, applicationId }) {
+export default function ApplicationNoteForm({ isOpen, onClose, isProcessing, applicationId, onSaved }) {
+  const { showNotification } = useNotification();
   const [note, setNote] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  async function loadNote() {
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    setIsLoading(true);
+    setNote('');
+    getApplicationNote(applicationId)
+      .then(value => { if (active) setNote(value ?? ''); })
+      .catch(error => {
+        if (active) showNotification(error.message || 'Failed to fetch note.', 'error');
+      })
+      .finally(() => { if (active) setIsLoading(false); });
+    return () => { active = false; };
+  }, [isOpen, applicationId, showNotification]);
+
+  const handleConfirm = async () => {
     setIsLoading(true);
     try {
-      const result = await getApplicationNote(applicationId);
-      setNote(result);
-    } catch (error){
-      console.error("Failed to fetch note:", error);
-    } finally{
+      await setApplicationNote(applicationId, note);
+      showNotification('Private note saved.', 'success');
+      onClose();
+      onSaved?.();
+    } catch (error) {
+      showNotification(error.message || 'Failed to save note.', 'error');
+    } finally {
       setIsLoading(false);
     }
-  }
-
-  async function saveNote(){
-    try {
-      await setApplicationNote(applicationId, note);
-    } catch (error){
-      console.error("Failed to save note:", error);
-    }
-  }
-
-  useEffect(() => {
-    if (isOpen){
-      loadNote();
-    } else{
-      setNote("");
-    }
-  }, [isOpen]);
-
-  const handleConfirm = () => {
-    saveNote();
-    onClose();
   };
 
   const handleCancel = () => {

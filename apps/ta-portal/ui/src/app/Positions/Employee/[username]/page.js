@@ -1,6 +1,7 @@
 // src/app/Positions/Employee/[username]/page.js
 "use client";
 
+import useCardInteraction from '@/hooks/useCardInteraction';
 import React, {
   useEffect,
   useCallback,
@@ -52,8 +53,6 @@ function EmployeePositionsContent() {
 
   // State for managing position data, loading, and errors.
   const [openPositions, setOpenPositions] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
 
   // State for search and filter functionality.
   const [searchTerm, setSearchTerm] = useState("");
@@ -112,45 +111,25 @@ function EmployeePositionsContent() {
    * @param {string} currentSearch - The current search term.
    * @param {object} currentFilters - The currently applied filters.
    */
-  const fetchData = useCallback(
-    async (currentSearch, currentFilters) => {
-      // Ensure the user is a logged-in employee before fetching data.
-      if (!currentUser || currentUser.role !== "EMPLOYEE") return;
-
-      setIsLoading(true);
-      setError(null);
-      try {
-        const data = await getOpenJobPositions(currentSearch, currentFilters, currentUser.username);
-
-        // Process positions to convert grade requirement enums to human-readable strings.
-        const processedPositions = (data || []).map((position) => {
-          if (position.gradeRequirement && gradeEnumToStringValue[position.gradeRequirement]) {
-            return {
-              ...position,
-              gradeRequirement: gradeEnumToStringValue[position.gradeRequirement],
-            };
-          }
-          return position;
-        });
-
-        setOpenPositions(processedPositions);
-      } catch (err) {
-        console.error("Failed to fetch positions:", err);
-        setError("Failed to load positions. Please try again later.");
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [currentUser]
-  );
+  const username = currentUser?.username;
+  const readPositions = useCallback(async (currentSearch, currentFilters) => {
+    if (!username) return;
+    const data = await getOpenJobPositions(currentSearch, currentFilters, username);
+    const positions = (data || []).map(position => ({
+      ...position,
+      gradeRequirement: gradeEnumToStringValue[position.gradeRequirement] ?? position.gradeRequirement,
+    }));
+    return () => setOpenPositions(positions);
+  }, [username]);
+  const { load: fetchData, loading: isLoading, error, refreshCard } = useCardInteraction(readPositions);
 
   // Effect to trigger the initial data fetch when the component mounts or the user changes.
   useEffect(() => {
-    if (currentUser && filterConfig.length > 0) {
+    if (username && filterConfig.length > 0 && currentUser?.role === 'EMPLOYEE') {
       const initialFilters = createInitialState(filterConfig);
       fetchData("", initialFilters);
     }
-  }, [currentUser, filterConfig, fetchData]);
+  }, [username, currentUser?.role, filterConfig, fetchData]);
 
   /**
    * Handles the form submission for a search, triggering a data fetch.
@@ -220,7 +199,8 @@ function EmployeePositionsContent() {
     // Render the list of position cards.
     return openPositions.map((position, index) => (
       <PositionsCard 
-        key={position.id || index} 
+        key={position.id}
+        onPositionChange={refreshCard}
         position={position} 
         index={index}
         // Actions like edit, approve, and tracker are not applicable in this view.

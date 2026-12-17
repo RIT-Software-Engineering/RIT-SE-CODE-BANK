@@ -3,15 +3,14 @@
 
 import { Controller, useWatch } from "react-hook-form";
 import { Box, TextField, Typography } from "@mui/material";
-import ScheduleEditor, {
-  getTimeSlotError,
-} from "../form-components/ScheduleEditor";
+import { validateSchedule } from "@/utils/scheduleUtils";
+import ScheduleEditor from "../form-components/ScheduleEditor";
 
 /**
  * Component for Step 3 of the Employer and Admin form.
  * Includes start date, end date, and schedule validation.
  */
-export default function FormStepThree({ register, control, errors }) {
+export default function FormStepThree({ register, control, errors, rounded, onPending }) {
   const startDate = useWatch({
     control,
     name: "startDate",
@@ -81,24 +80,13 @@ export default function FormStepThree({ register, control, errors }) {
       <Controller
         name="jobSchedules"
         control={control}
-        rules={{
-          validate: (slots) => {
-            if (!Array.isArray(slots) || slots.length === 0) {
-              return "Add at least one class time slot.";
-            }
-
-            for (const [index, slot] of slots.entries()) {
-              const error = getTimeSlotError(slot);
-              if (error) return `Time slot ${index + 1}: ${error}`;
-            }
-
-            return true;
-          },
-        }}
+        rules={{ validate: validateSchedule }}
         render={({ field }) => (
           <>
             <ScheduleEditor
-              initialSchedules={field.value}
+              schedules={field.value}
+              rounded={rounded}
+              onPending={onPending}
               onSchedulesChange={field.onChange}
             />
 

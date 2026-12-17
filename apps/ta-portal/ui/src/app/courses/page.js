@@ -1,6 +1,7 @@
 // app/courses/page.js
 'use client';
 
+import useCardInteraction from '@/hooks/useCardInteraction';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { getAllCourses } from '@/services/db-apis';
@@ -32,8 +33,6 @@ export default function AdminCoursePage() {
   const { currentUser } = useAuth();
 
   // State for managing UI status (loading, errors).
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
 
   const [allCourses, setAllCourses] = useState([])
 
@@ -53,25 +52,12 @@ export default function AdminCoursePage() {
    * Fetches all courses from the database.
    * This function is wrapped in useCallback to prevent unnecessary re-fetches.
    */
-  const fetchData = useCallback(async () => {
-    // Halt execution if the user is not an administrator.
-    if (!isAdministrator) {
-      setIsLoading(false);
-      return;
-    }
-    setIsLoading(true);
-    setError(null);
-    try {
-      const courses = await getAllCourses();
-      setAllCourses(courses)
-
-    } catch (err) {
-      console.error('Failed to retrieve courses: ', err);
-      setError('Failed to load course data. Please try again later.');
-    } finally {
-      setIsLoading(false);
-    }
+  const readCourses = useCallback(async () => {
+    if (!isAdministrator) return;
+    const courses = await getAllCourses({ inline: true });
+    return () => setAllCourses(courses);
   }, [isAdministrator]);
+  const { load: fetchData, loading: isLoading, error, refreshCard } = useCardInteraction(readCourses);
 
   // Effect to trigger the initial data fetch when the component mounts.
   useEffect(() => {
@@ -216,7 +202,7 @@ export default function AdminCoursePage() {
             <EditCourseForm
                 course={selectedCourse}
                 onClose={handleCloseModal}
-                onUpdateSuccess={fetchData}
+                onUpdateSuccess={refreshCard}
             />
         </Paper>
       </Modal>

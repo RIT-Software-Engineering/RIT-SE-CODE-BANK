@@ -1,84 +1,107 @@
-// src/app/Applications/Resources/page.js
 "use client";
 
-import React, { useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { useAuth } from "@/contexts/AuthContext";
-
-import {
-    Box,
-    Container,
-    Typography,
-} from "@mui/material";
-
-import Link from "@mui/material/Link";
+import { useEffect, useState } from "react";
+import { Alert, Box, Button, CircularProgress, Container, Link, Stack, Typography } from "@mui/material";
 import KeyboardArrowRightIcon from "@mui/icons-material/KeyboardArrowRight";
+import EditIcon from "@mui/icons-material/Edit";
+import { useAuth } from "@/contexts/AuthContext";
+import { ROLES } from "@/configuration/dashboard.config";
+import ResourceEditor from "@/components/resources/ResourceEditor";
+import { getPublishedResources, getResourceDraft } from "@/services/db-apis";
+
+function PublishedResources({ categories }) {
+  const visible = categories.filter(category => category.resources.length);
+  if (!visible.length) return <Typography>No resources are currently available.</Typography>;
+  return (
+    <Stack spacing={4} sx={{ overflowWrap: "anywhere" }}>
+      {visible.map(category => {
+        const showHeading = categories.length !== 1 || category.id !== "general" ||
+          category.name !== "General Resources";
+        return (
+          <Stack key={category.id} spacing={4}>
+            {showHeading && <Typography variant="h2">{category.name}</Typography>}
+            {category.resources.map(item => (
+              <Box key={item.id} sx={{ display: "flex", flexDirection: "column" }}>
+                <Typography fontWeight="fontWeightBold" align="left" color="var(--color-rit-orange)"
+                  variant="h2" component={showHeading ? "h3" : "h2"}>{item.title}</Typography>
+                <Typography variant="body2" align="left">{item.description}</Typography>
+                <Link align="left" href={item.link} underline="none" color="text.primary"
+                  sx={{
+                    gap: "0.25rem",
+                    textDecoration: "none",
+                    "&:hover": {
+                      textDecoration: "underline",
+                      textDecorationColor: "var(--color-rit-orange)",
+                      textDecorationThickness: "0.125rem",
+                      textUnderlineOffset: "0.125rem",
+                    },
+                  }}>
+                  {item.link}
+                  <KeyboardArrowRightIcon sx={{ color: "var(--color-rit-orange)" }} />
+                </Link>
+              </Box>
+            ))}
+          </Stack>
+        );
+      })}
+    </Stack>
+  );
+}
 
 export default function ResourcesPage() {
-    const LINKS = [
-        {
-            title: "RIT Student Employment Website",
-            desc: "RIT's Student Employment Office supports students throughout their on‑campus job experience, from hiring to understanding payroll, timesheets, and employment policies. Learn about RIT's hiring policies on their website.",
-            link: "https://www.rit.edu/careerservices/students/on-campus-employment"
-        },
-        {
-            title: "Training Website",
-            desc: "Access information about the mandatory trainings all Teachers Assistants have to complete through RIT's training website. ",
-            link: "https://www.rit.edu/fa/compliance/training-and-education"
-        },
-        {
-            title: "Title IX",
-            desc: "RIT's Title IX Office is a neutral entity, dedicated to maintaining a safe and inclusive environment that is free from harassment and discrimination against any member of the RIT Community on the basis of their sex or gender.",
-            link: "https://www.rit.edu/fa/compliance/title-ix-home"
-        }, 
-        {
-            title: "Employee Rights",
-            desc: "Learn about your rights as an worker.",
-            link: "https://www.justice.gov/crt/immigrant-and-employee-rights-section"
-        },
-        {
-            title: "Workday",
-            desc: "Access RIT's Workday portal to view student employment opportunities and manage your employment information.",
-            link: "https://workday.rit.edu"
-        },
-    ];
+  const { currentUser } = useAuth();
+  const admin = currentUser?.role === ROLES.ADMIN;
+  const [published, setPublished] = useState(null);
+  const [editor, setEditor] = useState(null);
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState(null);
+  const [refresh, setRefresh] = useState(0);
+  const editing = admin && editor?.username === currentUser.username;
 
+  useEffect(() => {
+    let active = true;
+    setError(null);
+    getPublishedResources()
+      .then(content => { if (active) setPublished(content); })
+      .catch(err => { if (active) setError({ message: err.message }); });
+    return () => { active = false; };
+  }, [refresh]);
 
-    return (
-        <Container maxWidth="lg" sx={{ py: 4 }}>
-            <Box sx={{ textAlign: "center", mb: 4 }}>
-                <Typography variant="h1" component="h1" gutterBottom>
-                    Resources
-                </Typography>
+  async function edit() {
+    setOpening(true);
+    setError(null);
+    try {
+      setEditor({ username: currentUser.username, draft: await getResourceDraft() });
+    } catch (err) {
+      setError({ message: err.message, draft: true });
+    } finally {
+      setOpening(false);
+    }
+  }
 
-                <Box sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                    {LINKS.map((info, index) => (
-                        <Box key={index} sx={{ display: "flex", justifyContent: "flex-start", flexDirection: "column" }}>
-                            <Typography fontWeight="fontWeightBold" align="left" color="var(--color-rit-orange)" variant="h2" component="h2">{info.title}</Typography>
-                            <Typography variant="body2" align="left">{info.desc}</Typography>
-                            <Link align="left"
-                                href={info.link}
-                                underline="none"
-                                color="text.primary"
-                                sx={{
-                                    outline: "none",
-                                    gap: "0.25rem",
-                                    textDecoration: "none",
-                                    "&:hover": {
-                                        textDecoration: "underline",
-                                        textDecorationColor: "var(--color-rit-orange)",
-                                        textDecorationThickness: "0.125rem",
-                                        textUnderlineOffset: "0.125rem",
-                                    },
-                                }}
-                            >
-                                {info.link}
-                                <KeyboardArrowRightIcon sx={{color:"var(--color-rit-orange)"}}/>
-                            </Link>
-                        </Box>
-                    ))}
-                </Box>
-            </Box>
-        </Container>
-    );
+  function done(content) {
+    setEditor(null);
+    if (content) setPublished(content);
+    else setRefresh(value => value + 1);
+  }
+
+  return (
+    <Container maxWidth="lg" sx={{ py: 4 }}>
+      <Box sx={{ position: "relative", textAlign: "center", mb: 4 }}>
+        <Typography variant="h1" component="h1" gutterBottom>Resources</Typography>
+        {admin && !editing && (
+          <Button onClick={edit} variant="outlined" startIcon={<EditIcon />} disabled={opening}
+            sx={{ position: { sm: "absolute" }, top: 0, right: 0 }}>
+            {opening ? "Opening draft..." : "Edit"}
+          </Button>
+        )}
+      </Box>
+      {error && <Alert severity="error" sx={{ mb: 2 }} action={
+        <Button color="inherit" onClick={() => error.draft && admin ? edit() : setRefresh(n => n + 1)}>Retry</Button>
+      }>{error.message}</Alert>}
+      {editing ? <ResourceEditor initialDraft={editor.draft} onDone={done} /> :
+        published ? <PublishedResources categories={published.categories} /> :
+          !error && <CircularProgress aria-label="Loading resources" />}
+    </Container>
+  );
 }

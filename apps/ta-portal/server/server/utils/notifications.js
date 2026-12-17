@@ -1,3 +1,4 @@
+const { eventForTemplate, resolveRecipient } = require('./notificationEvents');
 const DEFAULT_SERVICE_URL = process.env.NOTIFICATION_SERVICE_URL;
 const NOTIFICATION_API_EXTENSION = process.env.NOTIFICATION_API_EXTENSION
 if (process.env.NODE_ENV !== 'test') {
@@ -99,7 +100,18 @@ async function dispatchNotification(userId, { subject, message, userEmail }) {
  */
 async function dispatchTemplated(userId, { event, context = {}, role, subject, userEmail }) {
   const url = `${DEFAULT_SERVICE_URL}${NOTIFICATION_API_EXTENSION}/dispatch/${encodeURIComponent(APP_ID)}`;
-  console.log("Notification dispatch URL:", url);
+  const preference = eventForTemplate(event, context);
+  if (preference) {
+    try {
+      const recipient = await resolveRecipient(userId, userEmail, preference);
+      if (!recipient) return { skipped: true };
+      userId = recipient.username;
+      userEmail = recipient.email;
+    } catch (error) {
+      console.error('Could not check notification preference:', error.message);
+      return { skipped: true };
+    }
+  }
   const payload = { userId, userEmail, event, context, ...(role ? { role } : {}), ...(subject ? { subject } : {}) };
   const res = await fetchImpl(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
   if (!res.ok) {

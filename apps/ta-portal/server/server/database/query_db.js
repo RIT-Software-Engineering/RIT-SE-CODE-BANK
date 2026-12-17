@@ -4,7 +4,9 @@
 // SETUP & INITIALIZATION
 // =============================================================================
 
-const { PrismaClient } = require("@prisma/client");
+const { isDeepStrictEqual } = require('node:util');
+const { validateContent, resourceChanges, confirmChanges } = require('../utils/resourceValidation');
+const { PrismaClient, Prisma } = require("@prisma/client");
 const path = require("path");
 const { gradetoNumericValue } = require("../constants/grade");
 const { locationMap } = require("../constants/location");
@@ -14,6 +16,7 @@ const {
 } = require("../constants/status");
 const { verifyPassword, hashPassword } = require("../config/passwordHashes");
 // Notifications: call the notification service directly (no shared client)
+const { previousPosition, notifyPositionChanges } = require('../utils/positionNotifications');
 const { dispatchTemplated } = require('../utils/notifications');
 const {
   buildClassCalendarLink,
@@ -175,7 +178,7 @@ async function getOpenJobPositions(
 
     const finalWhere = {
       AND: [
-        { jobPositionStatus: "OPEN" },
+        { jobPositionStatus: "OPEN", username: { not: null } },
         searchClause,
         filterClause,
         appliedClause,
@@ -188,11 +191,7 @@ async function getOpenJobPositions(
       include: {
         course: true,
         jobSchedules: true,
-        employer: {
-          include: {
-            user: true,
-          }
-        }
+        employer: employerSummary
       },
       orderBy: { course: { name: "asc" } },
     });
@@ -237,6 +236,7 @@ async function getJobPositionsByOwner(
   filters = {},
   ownerUsername = null
 ) {
+  if (!ownerUsername) return [];
   try {
     const searchClause = buildPositionSearchClause(searchTerm);
     const filterClause = buildPositionFilterClause(filters);
@@ -250,11 +250,7 @@ async function getJobPositionsByOwner(
       include: {
         course: true,
         jobSchedules: true,
-        employer: {
-          include: {
-            user: true,
-          }
-        }
+        employer: employerSummary
       },
       orderBy: { course: { name: "asc" } },
     });
@@ -284,11 +280,7 @@ async function getAllJobPositions(searchTerm = "", filters = {}) {
       include: {
         course: true,
         jobSchedules: true,
-        employer: {
-          include: {
-            user: true,
-          }
-        }
+        employer: employerSummary
       },
       orderBy: { course: { name: "asc" } },
     });
@@ -341,7 +333,7 @@ async function createJobPosition(positionData, employerData) {
           username: username,
           maxTAs: maxTAs,
           jobPositionStatus: jobPositionStatus,
-          location: location,
+          location: locationType === "REMOTE" ? "" : location ?? "",
           locationType: locationType,
           graduateStatusRequirement: graduateStatusRequirement,
           gradeRequirement: gradeRequirement,
@@ -429,13 +421,17 @@ function validateJobPositionSchedule(positionData) {
     fail("At least one time slot is required.");
   }
 
-  // Validate each schedule
+  const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+  const ranges = new Map();
   jobSchedules.forEach((schedule, index) => {
-    const { dayOfWeek, startTime, endTime } = schedule;
+    const { dayOfWeek, startTime, endTime } = schedule ?? {};
 
     if (!dayOfWeek || !startTime || !endTime) {
       fail(`Time slot ${index + 1} requires a day, start time, and end time.`);
     }
+
+    const day = typeof dayOfWeek === "string" && dayOfWeek.trim().toLowerCase();
+    if (!days.includes(day)) fail(`Time slot ${index + 1} requires a valid day of the week.`);
 
     const start = new Date(startTime);
     const end = new Date(endTime);
@@ -457,7 +453,47 @@ function validateJobPositionSchedule(positionData) {
     if (endSeconds <= startSeconds) {
       fail(`Time slot ${index + 1}: End time must be after start time.`);
     }
+
+    const previous = ranges.get(day) ?? [];
+    for (const range of previous) {
+      if (startSeconds === range.start && endSeconds === range.end) {
+        fail(`Duplicate time range on ${dayOfWeek}.`);
+      }
+      if (startSeconds < range.end && endSeconds > range.start) {
+        fail(`Time slots ${range.index + 1} and ${index + 1} overlap on ${dayOfWeek}.`);
+      }
+    }
+    previous.push({ start: startSeconds, end: endSeconds, index });
+    ranges.set(day, previous);
   });
+}
+
+function instructorName(position) {
+  const user = position.employer?.user;
+  return user ? user.fname + ' ' + user.lname : 'Unassigned';
+}
+
+const employerSummary = {
+  select: { username: true, user: { select: { fname: true, lname: true, email: true } } },
+};
+const eligibleEmployer = { isActive: true, user: { role: 'EMPLOYER' } };
+
+async function getAssignableEmployers() {
+  return prisma.employer.findMany({
+    where: eligibleEmployer,
+    ...employerSummary,
+    orderBy: { user: { lname: 'asc' } },
+  });
+}
+
+function positionError(statusCode, message) {
+  throw Object.assign(new Error(message), { statusCode });
+}
+
+function checkPositionAccess(actor, position) {
+  if (actor.role !== 'ADMIN' && (actor.role !== 'EMPLOYER' || position.username !== actor.username)) {
+    positionError(403, 'You no longer manage this position.');
+  }
 }
 
 /**
@@ -467,8 +503,17 @@ function validateJobPositionSchedule(positionData) {
  * @param {object} commentData - The comment data for the job position.
  * @returns {Promise<object>} The modified job position with its relations.
  */
-async function updateJobPosition(jobId, positionData, commentData) {
-  validateJobPositionSchedule(positionData);
+async function updateJobPosition(jobId, positionData, commentData, actor) {
+  const assigning = Object.hasOwn(positionData, 'employerUsername');
+  const { employerUsername, expectedEmployerUsername } = positionData;
+  const changedOwner = ('employer' in positionData && positionData.employer?.username !== actor.username) ||
+    ('username' in positionData && positionData.username !== actor.username);
+  if (actor.role !== 'ADMIN' && (assigning || changedOwner)) {
+    positionError(403, 'Only administrators can change the employer.');
+  }
+  const assignmentOnly = assigning && Object.keys(positionData).every(key =>
+    ['employerUsername', 'expectedEmployerUsername'].includes(key));
+
 
   const {
     jobSchedules,
@@ -491,11 +536,28 @@ async function updateJobPosition(jobId, positionData, commentData) {
   const { fname, lname, comment } = commentData;
 
   try {
-    const updatedPosition = await prisma.$transaction(async (tx) => {
+    const { before, updatedPosition } = await prisma.$transaction(async (tx) => {
+      const before = await previousPosition(tx, jobId);
+      checkPositionAccess(actor, before);
+      if (!assignmentOnly) validateJobPositionSchedule(positionData);
+      const clearRoom = !assignmentOnly && (locationType ?? before.locationType) === "REMOTE";
+      if (assigning && expectedEmployerUsername !== undefined && expectedEmployerUsername !== before.username) {
+        positionError(409, 'The employer has changed. Refresh the position and try again.');
+      }
+      if (assigning && employerUsername !== null && employerUsername !== before.username) {
+        const eligible = typeof employerUsername === 'string' && await tx.employer.findFirst({
+          where: { ...eligibleEmployer, username: employerUsername },
+          select: { username: true },
+        });
+        if (!eligible || eligible.username !== employerUsername) {
+          positionError(400, 'Choose an active employer or Unassigned.');
+        }
+      }
       const position = await tx.jobPosition.update({
         where: { id: jobId },
         data: {
-          location,
+          ...(assigning && { username: employerUsername }),
+          location: clearRoom ? "" : location,
           locationType,
           maxTAs,
           ...(isPublic !== undefined ? { isPublic } : {}),
@@ -505,7 +567,7 @@ async function updateJobPosition(jobId, positionData, commentData) {
           graduateStatusRequirement,
           gradeRequirement,
           courseTakenRequirement,
-          jobSchedules: {
+          jobSchedules: assignmentOnly ? undefined : {
             deleteMany: {},
             create: jobSchedules.map((sch) => ({
               dayOfWeek: sch.dayOfWeek,
@@ -525,17 +587,19 @@ async function updateJobPosition(jobId, positionData, commentData) {
           foreignTableName: "JobPosition",
           foreignKey: jobId,
           author: `${fname} ${lname}`,
-          status: jobPositionStatus,
+          status: position.jobPositionStatus,
           comment: "" + comment,
           timestamp: new Date(),
         },
       });
 
-      return position;
+      return { before, updatedPosition: position };
     });
 
+    await notifyPositionChanges(before, updatedPosition);
     return updatedPosition;
   } catch (error) {
+    if (error.statusCode) throw error;
     console.error(`Failed to modify position ${jobId}:`, error);
     throw new Error(`Could not modify job position ${jobId}.`);
   }
@@ -548,11 +612,13 @@ async function updateJobPosition(jobId, positionData, commentData) {
  * @param {object} commentData - The comment data for the job position (including the author and comment).
  * @returns
  */
-async function updateJobPositionStatus(jobId, status, commentData) {
+async function updateJobPositionStatus(jobId, status, commentData, actor) {
   const { fname, lname, comment } = commentData;
 
   try {
-    const updatedPosition = await prisma.$transaction(async (tx) => {
+    const { before, updatedPosition } = await prisma.$transaction(async (tx) => {
+      const before = await previousPosition(tx, jobId);
+      checkPositionAccess(actor, before);
       // Update the job position
       const position = await tx.jobPosition.update({
         where: { id: jobId },
@@ -577,11 +643,13 @@ async function updateJobPositionStatus(jobId, status, commentData) {
         },
       });
 
-      return position;
+      return { before, updatedPosition: position };
     });
 
+    await notifyPositionChanges(before, updatedPosition);
     return updatedPosition;
   } catch (error) {
+    if (error.statusCode) throw error;
     console.error(`Failed to modify position ${jobId}:`, error);
     throw new Error(`Could not modify job position ${jobId}.`);
   }
@@ -678,7 +746,7 @@ async function applyForJobPosition(applicationDetails) {
     ]);
     if (!candidate)
       throw new Error(`Candidate ${candidateUsername} not found.`);
-    if (!jobPosition)
+    if (!jobPosition?.employer)
       throw new Error(`Job Position ${jobPositionId} not found.`);
     if (!resume)
       throw new Error(`Resume ${resumeId} not found for ${candidateUsername}.`);
@@ -748,8 +816,8 @@ async function applyForJobPosition(applicationDetails) {
 
     // Notify stakeholders + candidate
     try {
-      const { employerEmail } = await getCourseStakeholders(newApp.jobPositionId);
-      const candidateUserId = String(newApp.candidateEmail).split('@', 1)[0].toLowerCase();
+      const { employerEmail, employerUsername } = await getCourseStakeholders(newApp.jobPositionId);
+      const candidateUserId = newApp.username;
       await dispatchTemplated(candidateUserId, {
         event: 'application_status_changed',
         role: 'candidate',
@@ -760,7 +828,7 @@ async function applyForJobPosition(applicationDetails) {
           item: {
             id: jobPositionId,
             title: jobPosition.course.name,
-            ownerName: `${jobPosition.employer.user.fname} ${jobPosition.employer.user.lname}`,
+            ownerName: instructorName(jobPosition),
             ownerEmail: jobPosition.employer.user.email,
           },
           status: { new: 'APPLIED' },
@@ -772,7 +840,7 @@ async function applyForJobPosition(applicationDetails) {
 
       // Best-effort employer confirmation
       if (employerEmail) {
-        const employerUserId = String(employerEmail).split('@', 1)[0].toLowerCase();
+        const employerUserId = employerUsername;
         try {
           await dispatchTemplated(employerUserId, {
             event: 'application_status_changed',
@@ -782,13 +850,13 @@ async function applyForJobPosition(applicationDetails) {
             context: {
               // generic structure
               recipient: {
-                name: `${jobPosition.employer.user.fname} ${jobPosition.employer.user.lname}`,
+                name: instructorName(jobPosition),
                 email: employerEmail,
               },
               item: {
                 id: jobPositionId,
                 title: jobPosition.course.name,
-                ownerName: `${jobPosition.employer.user.fname} ${jobPosition.employer.user.lname}`,
+                ownerName: instructorName(jobPosition),
                 ownerEmail: employerEmail,
                 candidateName: `${newApp.candidateFName} ${newApp.candidateLName}`,
                 candidateEmail: newApp.candidateEmail,
@@ -860,7 +928,7 @@ async function sendOfferToCandidate(applicationDetails) {
       throw new Error("Candidate " + candidateUsername + " not found.");
     }
 
-    if (!jobPosition) {
+    if (!jobPosition?.employer) {
       throw new Error("Job Position " + jobPositionId + " not found.");
     }
 
@@ -963,7 +1031,8 @@ async function sendOfferToCandidate(applicationDetails) {
       throw new Error("Application record could not be loaded.");
     }
 
-    // Both new and existing offers reach this notification code.
+    // Existing applications already dispatch on transition to PENDING_OFFER.
+    if (existing) return newApp;
     const notifyOfferEmail = async (userEmail, role) => {
       const owner = jobPosition.employer.user;
       const candidateName =
@@ -989,7 +1058,7 @@ async function sendOfferToCandidate(applicationDetails) {
       });
 
       const result = await dispatchTemplated(
-        String(userEmail).split("@")[0].toLowerCase(),
+        role === "candidate" ? newApp.username : jobPosition.username,
         {
           event: "application_status_changed",
           role,
@@ -1226,7 +1295,7 @@ async function changeCandidateApplicationStatus(
     const eventType = "application_status_changed";
 
   {
-    const candidateUserId = String(candidateEmail).split('@', 1)[0].toLowerCase();
+    const candidateUserId = details.candidateUsername;
     await dispatchTemplated(candidateUserId, {
       event: eventType,
       role: 'candidate',
@@ -1248,7 +1317,7 @@ async function changeCandidateApplicationStatus(
   try {
     const employerEmail = details.instructorEmail;
     if (employerEmail) {
-      const employerUserId = String(employerEmail).split('@', 1)[0].toLowerCase();
+      const employerUserId = details.instructorUsername;
       await dispatchTemplated(employerUserId, {
         event: eventType,
         role: 'employer',
@@ -1280,11 +1349,8 @@ async function changeCandidateApplicationStatus(
   // Admins should be notified when a candidate accepts an offer
   if (status === 'ACCEPTED_OFFER') {
     try {
-      const adminEmails = (await getAdminEmails()) || [];
-      // Do not send admin emails to the instructor/employer
-      const adminList = adminEmails.filter(e => e && e.toLowerCase() !== String(details.instructorEmail || '').toLowerCase());
-      for (const adminEmail of adminList) {
-        const adminUserId = String(adminEmail).split('@', 1)[0].toLowerCase();
+      const admins = await getOtherAdmins(details.instructorUsername);
+      for (const { username: adminUserId, email: adminEmail } of admins) {
         await dispatchTemplated(adminUserId, {
           event: 'admin_hire_notification',
           role: 'admin',
@@ -1471,7 +1537,7 @@ async function hireCandidateForJobPosition(
         );
 
         {
-          const candidateUserId = String(candidateEmail).split('@', 1)[0].toLowerCase();
+          const candidateUserId = details.candidateUsername;
           await dispatchTemplated(candidateUserId, {
             event: 'application_status_changed',
             role: 'candidate',
@@ -1479,7 +1545,7 @@ async function hireCandidateForJobPosition(
             subject: 'TA Application Status Update',
             context: {
               recipient: { name: candidateName, email: candidateEmail },
-              item: { id: jobPositionId, title: jobPosition.course?.name, ownerName: `${jobPosition.employer.user.fname} ${jobPosition.employer.user.lname}` },
+              item: { id: jobPositionId, title: jobPosition.course?.name, ownerName: instructorName(jobPosition) },
               status: { new: 'HIRED' },
               comment: messageData?.comment || "",
               flags: { hired: true },
@@ -1507,7 +1573,7 @@ async function hireCandidateForJobPosition(
         // Employer confirmation for hire event
         const employerEmail = jobPosition.employer?.user?.email;
         if (employerEmail) {
-          const employerUserId = String(employerEmail).split('@', 1)[0].toLowerCase();
+          const employerUserId = details.instructorUsername;
           try {
             await dispatchTemplated(employerUserId, {
               event: 'application_status_changed',
@@ -1516,11 +1582,11 @@ async function hireCandidateForJobPosition(
               subject: 'TA Application Status Update',
               context: {
                 // generic
-                recipient: { name: `${jobPosition.employer.user.fname} ${jobPosition.employer.user.lname}`, email: employerEmail },
+                recipient: { name: instructorName(jobPosition), email: employerEmail },
                 item: {
                   id: jobPositionId,
                   title: jobPosition.course?.name,
-                  ownerName: `${jobPosition.employer.user.fname} ${jobPosition.employer.user.lname}`,
+                  ownerName: instructorName(jobPosition),
                   candidateName: candidateName,
                   candidateEmail: candidateEmail,
                 },
@@ -1538,11 +1604,8 @@ async function hireCandidateForJobPosition(
 
         // Admin notification for completed hire (informational)
         try {
-          const adminEmails = (await getAdminEmails()) || [];
-          // Exclude employer address from admin list
-          const adminList = adminEmails.filter(e => e && e.toLowerCase() !== String(employerEmail || '').toLowerCase());
-          for (const adminEmail of adminList) {
-            const adminUserId = String(adminEmail).split('@', 1)[0].toLowerCase();
+          const admins = await getOtherAdmins(details.instructorUsername);
+          for (const { username: adminUserId, email: adminEmail } of admins) {
             await dispatchTemplated(adminUserId, {
               event: 'application_status_changed',
               role: 'admin',
@@ -1551,7 +1614,7 @@ async function hireCandidateForJobPosition(
               context: {
                 // generic
                 recipient: { email: adminEmail },
-                item: { id: jobPositionId, title: jobPosition.course?.name, ownerName: `${jobPosition.employer.user.fname} ${jobPosition.employer.user.lname}` },
+                item: { id: jobPositionId, title: jobPosition.course?.name, ownerName: instructorName(jobPosition) },
                 status: { new: 'HIRED' },
                 comment: messageData?.comment,
                 flags: { hired: true },
@@ -1629,6 +1692,7 @@ async function getHiredClassCalendar(applicationId, expires, sig) {
  */
 async function getSemesterCodes(status, employer) {
   const whereClause = {};
+  if (status === "OPEN") whereClause.username = { not: null };
   if (status) {
     whereClause.jobPositionStatus = status;
   }
@@ -1688,15 +1752,15 @@ async function getCourseStakeholders(jobPositionId) {
     .filter(Boolean);
 
   const emails = [...new Set([employerEmail, ...taEmails].filter(Boolean))];
-  return { employerEmail, taEmails, emails };
+  return { employerEmail, employerUsername: pos?.username, taEmails, emails };
 }
 
-/**
- * Return all admin emails.
- */
-async function getAdminEmails() {
-  const admins = await prisma.user.findMany({ where: { role: 'ADMIN' }, select: { email: true } });
-  return admins.map(a => a.email).filter(Boolean);
+// The position owner already receives an employer confirmation.
+async function getOtherAdmins(ownerUsername) {
+  return prisma.user.findMany({
+    where: { role: 'ADMIN', ...(ownerUsername && { username: { not: ownerUsername } }) },
+    select: { username: true, email: true },
+  });
 }
 
 /**
@@ -1726,12 +1790,14 @@ async function getApplicationDetailsForNotify(applicationId) {
     where: { id: applicationId },
     select: {
       id: true,
+      username: true,
       jobPositionId: true,
       candidateFName: true,
       candidateLName: true,
       candidateEmail: true,
       jobPosition: {
         select: {
+          username: true,
           courseCode: true,
           sectionNumber: true,
           semesterCode: true,
@@ -1761,7 +1827,8 @@ async function getApplicationDetailsForNotify(applicationId) {
   const candidateName = `${app.candidateFName} ${app.candidateLName}`;
   const candidateEmail = app.candidateEmail;
   const out = {
-    // primary keys (preferred)
+    candidateUsername: app.username,
+    instructorUsername: app.jobPosition.username,
     candidateName,
     candidateEmail,
     jobPositionId: app.jobPositionId,
@@ -1769,8 +1836,8 @@ async function getApplicationDetailsForNotify(applicationId) {
     courseName: app.jobPosition.course.name, // ✅ now works
     section: app.jobPosition.sectionNumber,
     semester: app.jobPosition.semesterCode,
-    instructorName: `${app.jobPosition.employer.user.fname} ${app.jobPosition.employer.user.lname}`,
-    instructorEmail: app.jobPosition.employer.user.email,
+    instructorName: instructorName(app.jobPosition),
+    instructorEmail: app.jobPosition.employer?.user.email,
   };
 
   // keep legacy keys for callers that still expect 'applicant*'
@@ -1893,11 +1960,7 @@ async function getCandidateApplications(
           jobSchedules: {
             select: { dayOfWeek: true, startTime: true, endTime: true },
           },
-          employer: {
-            include: {
-              user: true
-            },
-          },
+          employer: employerSummary,
         },
       },
       resume: {
@@ -1929,6 +1992,7 @@ async function getCandidateApplicationsAsEmployer(
   filters,
   employerUsername
 ) {
+  if (!employerUsername) return [];
   const positionWhereClause =
     buildJobPositionForApplicationFilterClause(filters);
   positionWhereClause.username = employerUsername;
@@ -2173,6 +2237,7 @@ async function getCandidateFavorites(username) {
     where: { username },
     select: {
       favoritePositions: {
+        where: { username: { not: null } },
         select: { id: true },
       },
     },
@@ -2191,7 +2256,7 @@ async function getCandidateFavorites(username) {
       where: { username },
       data: {
         favoritePositions: {
-          connect: { id: positionId },
+          connect: { id: positionId, username: { not: null } },
         },
       },
       select: { username: true },
@@ -3355,11 +3420,69 @@ async function upsertUserNotificationPreferences(username, notifyEmail, notifySl
 }
 
 
+// Resources are one ordered document. Only the editor receives draft metadata.
+async function getPublishedResources() {
+  const page = await prisma.resourcePage.findUniqueOrThrow({
+    where: { id: 1 }, select: { publishedContent: true },
+  });
+  return page.publishedContent;
+}
+
+function editorState(page) {
+  const content = page.draftContent ?? page.publishedContent;
+  const changes = resourceChanges(page.publishedContent, content);
+  changes.removedCategories = changes.removedCategories.map(({ id, name }) => ({ id, name }));
+  return {
+    content, changes, revision: page.revision, publishedAt: page.publishedAt,
+    hasDraft: page.draftContent !== null,
+  };
+}
+
+async function getResourceDraft() {
+  return editorState(await prisma.resourcePage.findUniqueOrThrow({ where: { id: 1 } }));
+}
+
+// Compare the revision again at write time to catch saves between read and update.
+async function changeResourceDraft(request, operation) {
+  const revision = request?.revision;
+  if (!Number.isSafeInteger(revision) || revision < 0) {
+    throw Object.assign(new Error('A draft revision is required.'), { statusCode: 400 });
+  }
+  const conflict = () => Object.assign(new Error('The draft changed. Reload it before continuing.'), { statusCode: 409 });
+  const page = await prisma.resourcePage.findUniqueOrThrow({ where: { id: 1 } });
+  if (page.revision !== revision) throw conflict();
+
+  const data = { revision: { increment: 1 }, draftContent: Prisma.DbNull };
+  if (operation === 'save') {
+    const content = validateContent(request.content);
+    confirmChanges(page.draftContent ?? page.publishedContent, content, request, false);
+    if (!isDeepStrictEqual(content, page.publishedContent)) data.draftContent = content;
+  } else if (operation === 'publish') {
+    if (!page.draftContent) throw conflict();
+    const content = validateContent(page.draftContent);
+    confirmChanges(page.publishedContent, content, request, true);
+    data.publishedContent = content;
+    data.publishedAt = new Date();
+  } else if (operation !== 'discard') {
+    throw new Error('Unknown draft action');
+  }
+
+  try {
+    const updated = await prisma.resourcePage.update({ where: { id: 1, revision }, data });
+    return editorState(updated);
+  } catch (error) {
+    if (error.code === 'P2025') throw conflict();
+    throw error;
+  }
+}
+
 // =============================================================================
 // EXPORTS & PROCESS HANDLING
 // =============================================================================
 
 module.exports = {
+  getAssignableEmployers,
+  getPublishedResources, getResourceDraft, changeResourceDraft,
   getCandidateApplicationsAsEmployer,
   getCandidateApplications,
   getCandidateApplicationsAsAdmin,

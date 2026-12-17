@@ -4,8 +4,40 @@ const router = express.Router();
 // Local notifications util that calls the service directly
 const notificationClient = require('../utils/notifications');
 
+const { requireOwner } = require('../middleware/authenticateUser');
+const {
+  supportedEvents, getUserNotificationEventPreferences, upsertUserNotificationEventPreferences,
+} = require('../utils/notificationEvents');
+
+router.get('/event-preferences', requireOwner, async (req, res) => {
+  try {
+    res.json(await getUserNotificationEventPreferences(req.user));
+  } catch (error) {
+    console.error('Loading event preferences failed:', error.message);
+    res.status(500).json({ error: 'Could not load event preferences' });
+  }
+});
+
+router.put('/event-preferences', requireOwner, async (req, res) => {
+  const patch = req.body;
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch) ||
+      !Object.keys(patch).length || Object.values(patch).some(value => typeof value !== 'boolean')) {
+    return res.status(400).json({ error: 'Expected event names and boolean values' });
+  }
+  const allowed = supportedEvents(req.user);
+  if (Object.keys(patch).some(key => !allowed.includes(key))) {
+    return res.status(403).json({ error: 'Unsupported event for this account' });
+  }
+  try {
+    res.json(await upsertUserNotificationEventPreferences(req.user, patch));
+  } catch (error) {
+    console.error('Saving event preferences failed:', error.message);
+    res.status(500).json({ error: 'Could not save event preferences' });
+  }
+});
+
 // GET /ta-portal-api/notifications/preferences/:appId/:identifier
-router.get('/preferences/:appId/:identifier', async (req, res) => {
+router.get('/preferences/:appId/:identifier', requireOwner, async (req, res) => {
   const { appId, identifier } = req.params;
   try {
     console.log(`[notifications_api] GET prefs appId=${appId} id=${identifier}`);
@@ -19,7 +51,7 @@ router.get('/preferences/:appId/:identifier', async (req, res) => {
 });
 
 // PUT /ta-portal-api/notifications/preferences/:appId/:identifier
-router.put('/preferences/:appId/:identifier', async (req, res) => {
+router.put('/preferences/:appId/:identifier', requireOwner, async (req, res) => {
   const { appId, identifier } = req.params;
   const body = req.body || {};
   try {
@@ -69,7 +101,7 @@ router.get('/preferences/:appId/:identifier/slack-status', async (req, res) => {
 
 // Dev-only helper to reset contact fields. Do NOT enable in production.
 if (process.env.NODE_ENV !== 'production') {
-  router.post('/preferences/:appId/:identifier/reset-contacts', async (req, res) => {
+  router.post('/preferences/:appId/:identifier/reset-contacts', requireOwner, async (req, res) => {
     const { appId, identifier } = req.params;
     try {
       const result = await notificationClient.setPreferences(identifier, { userEmail: null, slackUsername: null });

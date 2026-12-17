@@ -56,7 +56,7 @@ export default function SendPositionModal({ position, user, onClose, onSendSucce
     const onSubmit = async (data) => {
         try {
             const username = String(data.candidateEmail).split('@', 1)[0].toLowerCase()
-            let candidateProfileData = await getUserProfile(username);
+            let candidateProfileData = await getUserProfile(username, { inline: true });
             if (candidateProfileData===null){
                 setError("candidateEmail", {
                     type: "manual",
@@ -109,11 +109,10 @@ export default function SendPositionModal({ position, user, onClose, onSendSucce
                 };
                 await sendOfferToCandidate(applicationDetails);
 
-                //send off here
-                if (onSendSuccess) onSendSuccess();
                 showNotification('Offer sent to student!', 'success');
                 if (onClose) onClose();
-            
+                onSendSuccess?.();
+
         } catch (error) {
             console.error('Failed to send offer:', error);
             showNotification('Error: Could not send position to candidate.', 'error');

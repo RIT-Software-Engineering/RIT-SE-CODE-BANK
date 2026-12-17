@@ -1,231 +1,164 @@
-// src/components/positions/EmployerAndAdmin/form-components/ScheduleEditor.js
 'use client';
 
 import { useState } from "react";
 import {
-  Box,
-  Button,
-  Divider,
-  FormControl,
-  Grid,
-  IconButton,
-  InputLabel,
-  MenuItem,
-  Paper,
-  Select,
-  TextField,
-  Typography,
+  Alert, Autocomplete, Box, Button, Checkbox, Divider, IconButton, Paper,
+  Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from "@mui/material";
-import { Delete as TrashIcon } from "@mui/icons-material";
+import { Delete, Edit } from "@mui/icons-material";
+import { weekdays, times, timeLabel, slotError, sortSchedule } from "@/utils/scheduleUtils";
 
-export function getTimeSlotError(slot) {
-  if (!slot?.dayOfWeek || !slot.startTime || !slot.endTime) {
-    return "Choose a day, start time, and end time.";
-  }
+const empty = { days: [], startTime: "", endTime: "", editing: [] };
 
-  // Native time inputs produce zero-padded 24-hour times.
-  const clock = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
-  if (!clock.test(slot.startTime) || !clock.test(slot.endTime)) {
-    return "Enter valid class times.";
-  }
-
-  const withSeconds = (time) => time.length === 5 ? `${time}:00` : time;
-  if (withSeconds(slot.endTime) <= withSeconds(slot.startTime)) {
-    return "End time must be after start time.";
-  }
-
-  return "";
+function TimeDropdown({ label, value, onChange }) {
+  return (
+    <Autocomplete
+      sx={{ flex: 1, minWidth: 145 }}
+      size="small"
+      disableListWrap
+      openOnFocus
+      options={times}
+      getOptionLabel={timeLabel}
+      value={value || null}
+      onChange={(_, time) => onChange(time ?? "")}
+      renderInput={params => <TextField {...params} label={label} />}
+    />
+  );
 }
 
-/**
- * ScheduleEditor component allows editing a weekly schedule with days and time ranges.
- * Users can add, update, and remove schedule entries, and the changes are
- * propagated to a parent component via `onSchedulesChange`.
- *
- * @component
- * @param {Object} props - Component props
- * @param {Array<{dayOfWeek: string, startTime: string, endTime: string, id?: string|number}>} [props.initialSchedules=[]] - Initial schedule entries
- * @param {function(Array): void} props.onSchedulesChange - Callback triggered when schedules are updated
- */
+export default function ScheduleEditor({ schedules, onSchedulesChange, rounded, onPending }) {
+  const [selected, setSelected] = useState([]);
+  const [draft, setDraft] = useState(empty);
+  const [error, setError] = useState("");
+  const { days, startTime, endTime, editing } = draft;
+  const pending = Boolean(editing.length || days.length || startTime || endTime);
 
-export default function ScheduleEditor({
-  initialSchedules = [],
-  onSchedulesChange,
-}) {
-  const [schedules, setSchedules] = useState(initialSchedules);
-  const [addError, setAddError] = useState("");
-  const [newSchedule, setNewSchedule] = useState({
-    dayOfWeek: "Monday",
-    startTime: "",
-    endTime: "",
-  });
+  function update(next) {
+    setDraft(next);
+    setError("");
+    onPending(Boolean(next.editing.length || next.days.length || next.startTime || next.endTime));
+  }
 
-  const triggerParentUpdate = (updatedSchedules) => {
-    setSchedules(updatedSchedules);
-    if (onSchedulesChange) {
-      onSchedulesChange(updatedSchedules);
+  function reset() {
+    update(empty);
+    setSelected([]);
+  }
+
+  function edit(indices) {
+    const rows = indices.map(index => schedules[index]);
+    const days = rows.map(row => row.dayOfWeek);
+    if (new Set(days).size !== days.length) {
+      setError("Select only one entry per day to apply a shared time.");
+      return;
     }
-  };
-
-  const handleTimeChange = (index, field, value) => {
-    const updatedSchedules = schedules.map((schedule, i) => {
-      if (i === index) {
-        return { ...schedule, [field]: value };
-      }
-      return schedule;
+    const first = rows[0];
+    const same = rows.every(row => row.startTime === first.startTime && row.endTime === first.endTime);
+    setSelected(indices);
+    update({
+      editing: indices, days: days.filter(day => weekdays.includes(day)),
+      startTime: same ? first.startTime : "", endTime: same ? first.endTime : "",
     });
-    triggerParentUpdate(updatedSchedules);
-  };
+  }
 
-  const handleRemoveSchedule = (index) => {
-    const updatedSchedules = schedules.filter((_, i) => i !== index);
-    triggerParentUpdate(updatedSchedules);
-  };
-
-  const handleNewScheduleInputChange = (e) => {
-    const { name, value } = e.target;
-    setNewSchedule((prev) => ({ ...prev, [name]: value }));
-    setAddError("");
-  };
-
-  const handleAddSchedule = () => {
-    const error = getTimeSlotError(newSchedule);
-    setAddError(error);
-    if (error) return;
-
-    triggerParentUpdate([...schedules, newSchedule]);
-    setNewSchedule({ dayOfWeek: "Monday", startTime: "", endTime: "" });
-  };
+  function apply() {
+    if (!days.length) return setError("Select at least one day.");
+    if (!startTime || !endTime) return setError("Choose a start and end time.");
+    const retained = schedules.filter((_, index) => !editing.includes(index));
+    const replacements = days.map(dayOfWeek => ({ dayOfWeek, startTime, endTime }));
+    const next = [...retained, ...replacements];
+    // Allow unrelated invalid legacy rows to be repaired one at a time.
+    for (const row of replacements) {
+      const reason = slotError(row, next);
+      if (reason) return setError(row.dayOfWeek + ": " + reason);
+    }
+    onSchedulesChange(sortSchedule(next));
+    reset();
+  }
 
   return (
-    <Paper variant="outlined" sx={(theme) => ({
-    p: 2,
-    bgcolor:
-      theme.palette.mode === "dark"
-        ? ""
-        : "#e0e0e0",    
-  })}
->
-      <Typography variant="h3" gutterBottom>
-        Edit Weekly Schedule
-      </Typography>
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mb: 2 }}>
-        {schedules.map((schedule, index) => (
-          <Grid container spacing={2} key={schedule.id || index} alignItems="center">
-            <Grid item xs={4}>
-              <Typography sx={{ textTransform: 'capitalize' }}>
-                {schedule.dayOfWeek.toLowerCase()}
-              </Typography>
-            </Grid>
-            <Grid item xs={3}>
-              <TextField
-                type="time"
-                value={schedule.startTime}
-                onChange={(e) => handleTimeChange(index, "startTime", e.target.value)}
-                fullWidth
-                size="small"
-                sx={(theme) => ({
-            "& .MuiOutlinedInput-root": {
-              backgroundColor:
-                theme.palette.mode === "dark"
-                  ? ""
-                  : "white",
-            }
-          })}
-              />
-            </Grid>
-            <Grid item xs={3}>
-              <TextField
-                type="time"
-                value={schedule.endTime}
-                onChange={(e) => handleTimeChange(index, "endTime", e.target.value)}
-                fullWidth
-                size="small"
-                error={Boolean(getTimeSlotError(schedule))}
-                helperText={getTimeSlotError(schedule)}
-                sx={(theme) => ({
-            "& .MuiOutlinedInput-root": {
-              backgroundColor:
-                theme.palette.mode === "dark"
-                  ? ""
-                  : "white",
-            }
-          })}
-              />
-            </Grid>
-            <Grid item xs={2} sx={{ textAlign: 'right' }}>
-              <IconButton onClick={() => handleRemoveSchedule(index)} aria-label="Remove schedule" size="small">
-                <TrashIcon />
-              </IconButton>
-            </Grid>
-          </Grid>
-        ))}
-      </Box>
-      <Divider sx={{ my: 2 }} />
-      <Typography variant="h3" gutterBottom>Add a New Day</Typography>
-      {/* Replaced Grid with a Flexbox container for better control */}
-      <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 2, alignItems: 'center' }}>
-        <FormControl size="small" sx={{ flex: 1.5, width: '100%' }}>
-          <InputLabel>Day</InputLabel>
-          <Select
-            name="dayOfWeek"
-            label="Day"
-            value={newSchedule.dayOfWeek}
-            onChange={handleNewScheduleInputChange}
-          sx={(theme)=>({ background: theme.palette.mode === 'dark'
-                    ? "" : "white" })}
-          >
-            <MenuItem value="Monday">Monday</MenuItem>
-            <MenuItem value="Tuesday">Tuesday</MenuItem>
-            <MenuItem value="Wednesday">Wednesday</MenuItem>
-            <MenuItem value="Thursday">Thursday</MenuItem>
-            <MenuItem value="Friday">Friday</MenuItem>
-          </Select>
-        </FormControl>
-        <TextField
-          type="time"
-          name="startTime"
-          label="Start Time"
-          value={newSchedule.startTime}
-          onChange={handleNewScheduleInputChange}
+    <Paper variant="outlined" sx={{ p: 2 }}>
+      <Stack spacing={2}>
+        <Typography variant="h3">Weekly Schedule</Typography>
+        {rounded && (
+          <Alert severity="info">
+            Existing times were rounded to the nearest five minutes. Review them before saving.
+            Times rounding past the end of the day need a new selection.
+          </Alert>
+        )}
+        <Typography variant="subtitle1" fontWeight="bold" aria-live="polite">
+          {editing.length === 1 ? "Edit schedule entry" :
+            editing.length ? "Edit " + editing.length + " entries" : "Add a time range"}
+        </Typography>
+        <ToggleButtonGroup
+          aria-label="Days of the week"
+          color="primary"
           size="small"
-          InputLabelProps={{ shrink: true }}
-          sx={(theme) => ({ flex: 1, width: '100%',
-            "& .MuiOutlinedInput-root": {
-              backgroundColor:
-                theme.palette.mode === "dark"
-                  ? ""
-                  : "white",
-            }
+          value={days}
+          onChange={(_, values) => update({
+            ...draft, days: editing.length === 1 ? values.slice(-1) : values,
           })}
-        />
-        <TextField
-          type="time"
-          name="endTime"
-          label="End Time"
-          value={newSchedule.endTime}
-          onChange={handleNewScheduleInputChange}
-          error={Boolean(addError)}
-          helperText={addError}
-          size="small"
-          InputLabelProps={{ shrink: true }}
-          sx={(theme) => ({ flex: 1, width: '100%',
-            "& .MuiOutlinedInput-root": {
-              backgroundColor:
-                theme.palette.mode === "dark"
-                  ? ""
-                  : "white",
-            }
-          })}
-        />
-        <Button
-          onClick={handleAddSchedule}
-          variant="contained"
-          sx={{ height: '40px', width: { xs: '100%', sm: 'auto' } }}
+          sx={{ flexWrap: "wrap", "& button": { flex: 1, minWidth: 42 } }}
         >
-          Add
-        </Button>
-      </Box>
+          {weekdays.map(day => (
+            <ToggleButton key={day} value={day} aria-label={day}>{day.slice(0, 3)}</ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems="stretch">
+          <TimeDropdown label="Start Time" value={startTime} onChange={time => update({ ...draft, startTime: time })} />
+          <TimeDropdown label="End Time" value={endTime} onChange={time => update({ ...draft, endTime: time })} />
+          {pending && <Button onClick={reset}>Cancel</Button>}
+          <Button variant="contained" onClick={apply}>
+            {editing.length ? "Apply Changes" : "Add Schedule"}
+          </Button>
+        </Stack>
+        {editing.length > 1 && (
+          <Typography variant="body2">
+            Replace {editing.length} selected entries with one entry per chosen day ({days.length} total).
+          </Typography>
+        )}
+        {error && <Alert severity="error">{error}</Alert>}
+        {pending && <Typography variant="caption">Apply or cancel this time range before saving.</Typography>}
+        <Divider />
+        <Stack direction="row" alignItems="center" justifyContent="space-between">
+          <Typography variant="subtitle1" fontWeight="bold">Scheduled classes ({schedules.length})</Typography>
+          <Button disabled={pending || !selected.length} onClick={() => edit(selected)}>
+            Edit Selected {selected.length > 0 && "(" + selected.length + ")"}
+          </Button>
+        </Stack>
+        {schedules.map((row, index) => {
+          const reason = slotError(row, schedules);
+          const name = row.dayOfWeek + " " + timeLabel(row.startTime);
+          return (
+            <Box key={row.id ?? name + index}>
+              <Stack direction="row" alignItems="center">
+                <Checkbox
+                  disabled={pending}
+                  checked={selected.includes(index)}
+                  inputProps={{ "aria-label": "Select " + name }}
+                  onChange={(_, checked) => {
+                    setError("");
+                    setSelected(checked ? [...selected, index] : selected.filter(i => i !== index));
+                  }}
+                />
+                <Box sx={{ flex: 1, display: "flex", flexDirection: { xs: "column", sm: "row" } }}>
+                  <Typography sx={{ minWidth: 120 }}>{row.dayOfWeek}</Typography>
+                  <Typography>{timeLabel(row.startTime)} &ndash; {timeLabel(row.endTime)}</Typography>
+                </Box>
+                <IconButton disabled={pending} aria-label={"Edit " + name} onClick={() => edit([index])}>
+                  <Edit />
+                </IconButton>
+                <IconButton disabled={pending} aria-label={"Delete " + name} onClick={() => {
+                  onSchedulesChange(schedules.filter((_, i) => i !== index));
+                  reset();
+                }}>
+                  <Delete />
+                </IconButton>
+              </Stack>
+              {reason && <Typography color="error" variant="body2">{reason}</Typography>}
+            </Box>
+          );
+        })}
+      </Stack>
     </Paper>
   );
 }

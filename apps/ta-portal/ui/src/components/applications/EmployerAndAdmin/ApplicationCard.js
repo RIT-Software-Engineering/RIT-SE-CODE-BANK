@@ -62,7 +62,6 @@ export default function ApplicationCard({
   showHireAction = true,
   // Optional: deep-link highlighting and scroll targeting
   cardId,
-  isHighlighted = false,
 }) {
   const { showNotification } = useNotification();
   const [isViewingApplication, setIsViewingApplication] = useState(false);
@@ -210,9 +209,7 @@ export default function ApplicationCard({
         )}".`,
         "success"
       );
-      if (onStatusChange) {
-        onStatusChange();
-      }
+      onStatusChange?.(id);
     } catch (error) {
       console.error("Failed to update status:", error);
       showNotification(`Error: ${error.message}`, "error");
@@ -232,22 +229,13 @@ export default function ApplicationCard({
   return (
     <>
       <Paper
+        data-portal-card={application.id}
         id={cardId}
         tabIndex={-1}
         elevation={3}
         sx={{
           overflow: 'hidden',
           mb: 3,
-          outline: isHighlighted ? '3px solid #F76902' : 'none',
-          boxShadow: isHighlighted ? '0 0 0 4px rgba(247,105,2,0.18)' : undefined,
-          backgroundColor: isHighlighted ? '#FFF8F1' : undefined,
-          transition: 'background-color 600ms, box-shadow 600ms, outline 600ms',
-          '@keyframes flashPulse': {
-            '0%': { backgroundColor: '#FFF8F1' },
-            '50%': { backgroundColor: '#FFEAD9' },
-            '100%': { backgroundColor: '#FFF8F1' },
-          },
-          animation: isHighlighted ? 'flashPulse 1.2s ease-in-out 2' : 'none',
         }}
       >
         <Box sx={(theme) => ({
@@ -267,7 +255,7 @@ export default function ApplicationCard({
                   {application.candidateEmail}
                 </Typography>
                 <Typography color="text.secondary" fontWeight="medium">
-                  Instructor: {jobPosition.employer?.user?.fname} {jobPosition.employer?.user?.lname}
+                  Instructor: {jobPosition.employer ? <>{jobPosition.employer.user.fname} {jobPosition.employer.user.lname}</> : 'Unassigned'}
                 </Typography>
                 <Typography color="text.secondary">
                   UID: {application.candidateUID}
@@ -439,6 +427,7 @@ export default function ApplicationCard({
 
       <ApplicationNoteForm
         isOpen={isEditingNote}
+        onSaved={() => onStatusChange?.(id, { local: true })}
         onClose={handleCloseNoteEdit}
         isProcessing={isProcessingUpdate}
         applicationId={application.id}

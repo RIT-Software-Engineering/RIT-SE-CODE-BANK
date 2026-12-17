@@ -44,17 +44,14 @@ import ViewHistoryForm from '../../jobHistory/ViewHistoryForm';
  * @param {Object} props - Component props
  * @param {Object} props.currentUser - The currently logged-in user object
  * @param {Object} props.application - The job application object (also contains the job position it's associated with)
- * @param {Function} props.refreshUserProfile - Callback to refresh user data in the parent component
  * @param {Function} [props.onStatusChange] - Optional callback triggered after application status changes
  */
 export default function CandidateApplicationCard({
   currentUser,
   application,
-  refreshUserProfile,
   onStatusChange,
   // Optional deep-link highlighting support
   cardId,
-  isHighlighted = false,
 }) {
   const { id } = application;
   const { showNotification } = useNotification();
@@ -122,11 +119,8 @@ export default function CandidateApplicationCard({
     setIsProcessingDeletion(true);
     try {
       await deleteApplication(currentUser.username, application.jobPositionId);
-      await refreshUserProfile();
       showNotification("Application deleted successfully.", "success");
-      if (onStatusChange) {
-        onStatusChange();
-      }
+      onStatusChange?.(id);
     } catch (error) {
       console.error("Failed to delete application:", error);
       showNotification("Failed to delete application.", "error");
@@ -153,9 +147,7 @@ export default function CandidateApplicationCard({
         )}".`,
         "success"
       );
-      if (onStatusChange) {
-        onStatusChange();
-      }
+      onStatusChange?.(id);
     } catch (error) {
       console.error("Failed to update status:", error);
       showNotification(`Error: ${error.message}`, "error");
@@ -169,21 +161,12 @@ export default function CandidateApplicationCard({
   return (
     <>
       <Paper
+        data-portal-card={application.id}
         id={cardId}
         tabIndex={-1}
         elevation={3}
         sx={{
           overflow: 'hidden',
-          outline: isHighlighted ? '3px solid #F76902' : 'none',
-          boxShadow: isHighlighted ? '0 0 0 4px rgba(247,105,2,0.18)' : undefined,
-          backgroundColor: isHighlighted ? '#FFF8F1' : undefined,
-          transition: 'background-color 600ms, box-shadow 600ms, outline 600ms',
-          '@keyframes flashPulse': {
-            '0%': { backgroundColor: '#FFF8F1' },
-            '50%': { backgroundColor: '#FFEAD9' },
-            '100%': { backgroundColor: '#FFF8F1' },
-          },
-          animation: isHighlighted ? 'flashPulse 1.2s ease-in-out 2' : 'none',
         }}
       >
         <Box sx={(theme) => ({
@@ -221,7 +204,7 @@ export default function CandidateApplicationCard({
             <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary' }}>
               <Person sx={{ mr: 1 }} />
               <Typography variant="body2">
-                {jobPosition.employer.user.fname} {jobPosition.employer.user.lname} ({jobPosition.employer.user.email})
+                {jobPosition.employer ? <>{jobPosition.employer.user.fname} {jobPosition.employer.user.lname} ({jobPosition.employer.user.email})</> : 'Unassigned'}
               </Typography>
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', color: 'text.secondary' }}>
