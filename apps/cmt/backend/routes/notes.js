@@ -2,7 +2,6 @@ import express from 'express'
 import { PrismaClient } from '../prisma/generated/client/index.js';
 import { createNote, editNote, listNotes, setNoteStatus } from '../utils/notes.js';
 import { approveReminder, cancelReminder, validateDueAt, reminderStatuses, updateReminder } from '../utils/noteReminders.js';
-import courseNow from '../utils/courseClock.js';
 import { buildTarget } from '../utils/noteTargets.js';
 
 const MAX_NOTE_LENGTH = 2000;

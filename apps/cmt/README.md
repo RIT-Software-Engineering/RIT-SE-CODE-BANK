@@ -33,14 +33,19 @@ Two options: native or containerized. If you have Docker Desktop already setup o
 ### 3. Setup Environment Variables
 #### CMT
 1. Navigate to `apps/cmt`
-2. Copy `.env.sample` (or `.env.staging`, if you're pushing to prod) and rename it `.env`
-3. Fill out values, especially your connection string. If copying the staging file, any "https://apps-staging.se.rit.edu" should turn into "http://localhost:(port_number)" (use your own judgement for the port numbers).
+2. Copy `.env.sample` (or `.env.staging`, if you're pushing to staging or prod) and rename it `.env`
+3. If you used the docker run command above, the sample values should work unchanged.
 #### Workflows
-1. Navigate to `apps/workflows/server` and repeat steps 2 & 3 above
+1. Navigate to `apps/workflow/server` and repeat steps 2 & 3 above
 
 > Common issues
 >
-> Both your cmt and workflows server environment file should have the same connection string, unless you want a MariaDB server for each of your services.
+> Both your cmt and workflows server environment file should have different database names on the same MariaDB server. The samples already include names for them, but change them if you wish. Two Prisma schemas can't share a database because if they do you'll get a "Drift detected" error and a prompt to reset the database.
+
+### 4. Notification Service Setup
+CMT sends notifications through a separate service (services/notification-service/). Follow services/notification-service/README.md to run it (Note that it uses its own database, not CMT's).
+
+Email lands in smtp4dev at http://localhost:3005. Slack is optional (`SLACK_BOT_TOKEN` in the service's `.env`). Without the service running, the notification preferences screen errors, and any notification that comes due is marked `FAILED` (retry it from the UI once the service is up). Leave `NOTIFICATION_RUNNER_ENABLED="true"`. That's the timer that sends scheduled notifications.
 
 #### Congratulations! Your environment should be set up.
 
@@ -73,7 +78,7 @@ Tips for usage:
 
 Run `npm i` in the root, then open 3 terminals and run this in each.
 
-- **CMT Frontend**: In `apps/cmt/frontend`, run `npm run start-cmt`
+- **CMT Frontend**: In `apps/cmt/frontend`, run `npm run start`
 - **CMT Backend**: In `apps/cmt/backend`, run `npm run start-cmt`
 - **Workflows**: In `apps/workflow/server`, run `npm run start-cmt`
 
