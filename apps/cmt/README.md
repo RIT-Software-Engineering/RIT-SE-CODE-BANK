@@ -35,8 +35,10 @@ Two options: native or containerized. If you have Docker Desktop already setup o
 1. Navigate to `apps/cmt`
 2. Copy `.env.sample` (or `.env.staging`, if you're pushing to staging or prod) and rename it `.env`
 3. If you used the docker run command above, the sample values should work unchanged.
+4. CD into cmt/backend/prisma and run `npx prisma generate` on your terminal.
 #### Workflows
 1. Navigate to `apps/workflow/server` and repeat steps 2 & 3 above
+
 
 > Common issues
 >
