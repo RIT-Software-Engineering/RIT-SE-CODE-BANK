@@ -5,6 +5,7 @@ import { accessError, instructorSectionFilter, resolveSectionIdentity, sectionAc
 import { teachingFilter } from "../utils/sectionContent.js";
 import { importStudentRoster } from "../utils/students.js";
 import { normalizeRosterRows } from "../utils/rosterFormats.js";
+import { pushStudentsToCommunity } from "../utils/teamBuilding.js";
 
 // Require that a user is logged in (authMiddleware should set req.user)
 function requireUser(req, res) {
@@ -146,7 +147,8 @@ export default function makeTeamBuilderRouter(prisma) {
 
         const { rows: studentRows, skipped } = normalizeRosterRows(rows);
         const roster = await importStudentRoster(prisma, courseId, studentRows);
-        res.json({ count: roster.length, skipped, roster });
+        const teamBuilder = await pushStudentsToCommunity(prisma, courseId);
+        res.json({ count: roster.length, skipped, roster, teamBuilder });
       } catch (e) {
         console.error("Roster import failed:", e.code || e.status || "unexpected error");
         res.status(e.status || 500).json({
